@@ -946,6 +946,52 @@ Using a service from one tenant's scope inside another now throws `StaleKernelEx
 
 Adding, removing, or overriding File Manager table columns via `Browser.Table.Column` in an extension no longer crashes the table view.
 
+### Publishable Singleton Models ([#6327](https://github.com/webiny/webiny-js/pull/6327))
+> ⏳ REVIEW-PENDING `@brunozoric`: confirm this entry, then delete this line.
+
+Singleton CMS models can now opt in to publishing and revisions by adding the `$publishing:true` tag. With this tag enabled, singletons behave like regular entries: they support multiple revisions, publishing, unpublishing, and scheduled publishing.
+
+```typescript
+// In your model definition
+{
+  tags: ["$publishing:true"]
+}
+```
+
+Untagged singletons continue to work as before with a single revision. The admin UI now uses the regular entry editor for all singletons, with an "Unpublish" option in the editor menu. When creating a new model, the dialog shows an "Enable publishing" checkbox for single-entry models.
+
+The scheduler works with publishable singletons, while content workflows cannot be bound to singleton models.
+
+### Choose Storage per Tenant at Creation Time ([#6332](https://github.com/webiny/webiny-js/pull/6332))
+> ⏳ REVIEW-PENDING `@Pavel910`: confirm this entry, then delete this line.
+
+You can now declare additional Postgres storages and assign them to tenants when they are created. This enables deployments where the root tenant stays on DynamoDB while sub-tenants run on separate Postgres databases.
+
+**Declaring storages** — Use the new config components to declare additional storages:
+
+```typescript
+// For AWS deployments
+<Infra.TenantStorage.AuroraPostgres id="customers" label="Customer Data" />
+
+// For standalone with PGlite (local development)
+<Infra.TenantStorage.Pglite id="local-pg" label="Local Postgres" />
+
+// For standalone with external Postgres
+<Infra.TenantStorage.Postgres id="external" label="External DB" />
+```
+
+**Tenant Manager changes** — When creating a tenant in the Tenant Manager, you can now select which storage that tenant should use. The storage is set once at install time and cannot be changed afterward. The Tenant Manager now runs exclusively in root's scope, and tenant records are stored in root's CMS.
+
+A tenant's storage is stored in `settings.storage` on its core tenant record. The new `listStorages` query returns all available storages, and `listTenants` supports a `descendants` parameter to list all tenants below a given parent.
+
+**Feature flag** — The storage selection UI is controlled by the `perTenantStorage` feature flag, which is opt-in.
+
+<Alert type="info">
+
+Tenants created by sub-tenants automatically inherit their creator's storage. The `default` storage always refers to the deployment's primary database.
+
+</Alert>
+
 ## Infrastructure
 
 ### Replaced Vulnerable `decompress` Library ([#5521](https://github.com/webiny/webiny-js/pull/5521))
@@ -1299,6 +1345,25 @@ The component handles Aurora cluster creation, CMS storage, and ACO folder catal
 
 The Pulumi CLI (~270 MB) and plugins (~970 MB) are now stored once per machine in `~/.webiny/pulumi` instead of per project. Multiple Webiny projects share the same binaries, reducing disk usage from about 1.2 GB per project to about 1.2 GB total. Existing `.webiny/pulumi-cli` folders can be deleted manually.
 
+### Auto-Install Now Works with External Identity Providers ([#6339](https://github.com/webiny/webiny-js/pull/6339))
+> ⏳ REVIEW-PENDING `@Pavel910`: confirm this entry, then delete this line.
+
+`<Project.AutoInstall />` previously failed on AWS projects using external identity providers like Okta or Auth0. The deploy hook always tried to create a Cognito admin user, which doesn't exist for external IdPs.
+
+With this change:
+
+- For **Cognito** and **Self-hosted auth**: Provide `adminUser` to create the first admin user during auto-install
+- For **Okta** and **Auth0**: Omit `adminUser` — the system installs without creating a user, and users are created on first login through your identity provider
+
+The extension validates your configuration before deploying and shows a clear error if there's a mismatch between your IdP type and the `adminUser` setting.
+
+### Fixed Idle Connection Timeouts Behind Load Balancers ([#6330](https://github.com/webiny/webiny-js/pull/6330))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The standalone API server's keep-alive timeout was set to Node's default of 5 seconds, which is shorter than AWS Application Load Balancer's 60-second idle timeout. This caused sporadic 502 errors when the load balancer sent requests on connections the server was closing.
+
+The keep-alive timeout is now set to 65 seconds by default, above the ALB's idle timeout. If your proxy uses a longer idle timeout, you can configure it via `keepAliveTimeoutMs` in `createServerHandler`.
+
 ## Breaking Changes
 
 ### Feature Flags Replace WCP as Primary Feature Availability System ([#5559](https://github.com/webiny/webiny-js/pull/5559))
@@ -1325,6 +1390,40 @@ if (isEnabled("aiPowerups.cms.entryGeneration")) {
   // Feature is available
 }
 ```
+
+### Renamed `api-event-handler-*` Packages to `api-kernel-*` and `api-composition-*` ([#6306](https://github.com/webiny/webiny-js/pull/6306))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The packages previously named `@webiny/event-handler-*` and `@webiny/api-event-handler-*` have been renamed to better reflect their purpose. The old names implied event handling, but these packages actually boot the process, manage DI containers, and dispatch inputs to registered handlers.
+
+| Before | After |
+|---|---|
+| `@webiny/event-handler-core`, `@webiny/event-handler-aws` | `@webiny/api-kernel-core`, `@webiny/api-kernel-aws` |
+| `@webiny/api-event-handler-*` (7 packages) | `@webiny/api-composition-*` |
+
+Along with the package renames, several classes and types were also renamed:
+
+- `HandlerApp` → `Kernel`
+- `HandlerExecution`, `HandlerExecutionScope`, `HandlerExecutionRunner` → `KernelExecution`, `KernelExecutionScope`, `KernelExecutionRunner`
+- `EventType`, `EventHandler`, `EventContext` → `InputType`, `InputHandler`, `InputContext`
+- `EventDispatcher` → `InputDispatcher`
+- `ctx.event` → `ctx.input`
+- `canHandle(event)` → `matches(input)`
+
+**No action required for most projects.** Projects import from `webiny`, not from these internal packages. The API entry files are regenerated from updated templates during build and watch, so upgraded projects pick up the new names automatically.
+
+<Alert type="info">
+
+If you created a Postgres project from a 6.6.0 alpha release, update `@webiny/api-event-handler-aws-pg` to `@webiny/api-composition-aws-pg` in your root `package.json`.
+
+</Alert>
+
+### Singleton CMS Models: `get<S>` Replaced by `get<S>Latest` ([#6327](https://github.com/webiny/webiny-js/pull/6327))
+> ⏳ REVIEW-PENDING `@brunozoric`: confirm this entry, then delete this line.
+
+For singleton CMS models, the manage GraphQL query `get<S>` (which took no arguments) has been removed. Use `get<S>Latest` instead to fetch the latest revision. Additionally, `update<S>` now requires a `revision` argument.
+
+The `GetSingletonEntryUseCase` class has been removed from public exports. Use `GetLatestSingletonEntryUseCase` or `GetPublishedSingletonEntryUseCase` instead.
 
 ## Website Builder
 
@@ -1878,6 +1977,11 @@ This release includes security improvements across multiple areas:
 - Permission checks added to scheduled publishing and bulk actions
 - File Manager settings require proper permissions
 - AI provider keys are never returned in API responses
+
+### Improved Breadcrumb Visibility for Clickable Steps ([#6336](https://github.com/webiny/webiny-js/pull/6336))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+Breadcrumb navigation now uses different text colors to distinguish clickable steps from non-clickable labels. Clickable steps (like "Pages" or folder names) appear in a stronger color, while app and menu group labels (like "Website Builder") remain muted. This makes it clearer which breadcrumb items can be clicked.
 
 ## File Manager
 
