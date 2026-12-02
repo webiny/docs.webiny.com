@@ -14,4 +14,4 @@ Upgrade guide: https://www.webiny.com/docs/release-notes/6.5.4/upgrade-guide
 
 —
 
-What's next? We're continuing to streamline the developer experience and enhance content workflows. Stay tuned 🚀
+That's a wrap for this one. Back to building cool stuff! 🛠️
