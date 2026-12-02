@@ -1,11 +1,11 @@
 Webiny 6.5.4 is out 🚀
 
 Highlights:
-→ Workflow publishing enforcement — revisions now require an approved review before publishing
-→ Fixed "New Revision" button on reviewed entries — works correctly on published entries again
-→ GraphQL Playground multi-operation support — select which operation to run when queries contain multiple
-→ Switched from Emotion to Tailwind — cleaner styling approach across admin apps
-→ Smaller build dependencies — removed several packages for leaner project bundles
+→ Approval required: on models and pages with a workflow, a revision can no longer be published without an approved review
+→ "New Revision" works on reviewed, published entries and keeps your unsaved edits
+→ GraphQL Playground: pick which operation to run when a query has more than one
+→ Emotion is out: all admin styling now uses Tailwind
+→ Fewer dependencies: Emotion and SVGR packages are gone from your project's yarn.lock
 
 As always, full details in the release notes 👇
 
