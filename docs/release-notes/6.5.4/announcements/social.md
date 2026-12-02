@@ -4,7 +4,7 @@ Highlights:
 → Approval required: on models and pages with a workflow, a revision can no longer be published without an approved review
 → "New Revision" works on reviewed, published entries and keeps your unsaved edits
 → GraphQL Playground: pick which operation to run when a query has more than one
-→ Emotion is out: all admin styling now uses Tailwind
+→ Tailwind is the new base for admin styling: after some cleanups, Emotion is finally out of the picture
 → Fewer dependencies: Emotion and SVGR packages are gone from your project's yarn.lock
 
 As always, full details in the release notes 👇
