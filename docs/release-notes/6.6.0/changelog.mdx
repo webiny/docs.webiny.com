@@ -426,6 +426,37 @@ Authentication failures, route errors, and server errors now include proper CORS
 
 WebSocket route handlers now receive `identity: Identity` instead of `getIdentity()`. The identity is always set—unauthenticated requests receive the anonymous identity with `identity.isAnonymous()` returning `true`.
 
+### Failed API Start Now Shows Error Immediately During Watch ([#6371](https://github.com/webiny/webiny-js/pull/6371))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+When the API failed to start during `webiny watch`, the terminal showed nothing for up to three minutes while the error was buffered. This happened when required secrets were missing from `.env` or when the server threw during startup. The API error is now displayed immediately, with a clear message: `api: ✖ stopped. Fix the error above and save a file to restart it.`
+
+### Standalone Secrets Now Read From Environment Variables Only ([#6350](https://github.com/webiny/webiny-js/pull/6350))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The standalone components previously accepted secrets as props (`passphrase`, `salt`, `pepper`, `signingSecret`, `uploadSecret`), which meant every new project started with the same insecure default values. These props have been removed. `create-webiny-project` now generates random values for each secret and writes them to the new project's `.env` file.
+
+<Alert type="info">
+
+Existing standalone projects will see TypeScript errors for the removed props. Delete them from your `webiny.config.standalone.tsx` and ensure the values are set in your `.env` file. Keep your existing secret values — changing them will make encrypted data unreadable and break password verification.
+
+</Alert>
+
+### Fixed Standalone Build Embedding Localhost API URL ([#6211](https://github.com/webiny/webiny-js/pull/6211))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+Building a standalone project without `WEBINY_API_URL` set baked `http://localhost:3002` into the Admin bundle. After `webiny build` and `webiny serve`, the Admin couldn't reach the API because it was sending requests to the wrong port. The default Admin API URL is now `/api`, which resolves correctly against the page origin. The API process also receives the correct proxy URLs when started through `watch` or `serve`.
+
+### `webiny pulumi` Now Accepts Input From Stdin ([#6227](https://github.com/webiny/webiny-js/pull/6227))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The `webiny pulumi` command had a reversed stdin pipe, so input from the terminal or a pipe never reached Pulumi. Commands like `echo hello | webiny pulumi core --env dev -- config set myKey` would hang indefinitely. This has been fixed, and Pulumi errors are no longer printed twice.
+
+### Reduced AWS SDK Dependencies for Standalone Projects ([#6228](https://github.com/webiny/webiny-js/pull/6228))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The `webiny` package previously installed `@webiny/db-dynamodb` as a direct dependency, which pulled in the AWS SDK and 22 `@aws-sdk/*` client packages. Standalone projects never use these. The DynamoDB package is now an optional peer dependency, so standalone projects no longer install unnecessary AWS dependencies.
+
 ## Headless CMS
 
 ### Modernised Storage Operations Architecture ([#5490](https://github.com/webiny/webiny-js/pull/5490))
@@ -991,6 +1022,11 @@ A tenant's storage is stored in `settings.storage` on its core tenant record. Th
 Tenants created by sub-tenants automatically inherit their creator's storage. The `default` storage always refers to the deployment's primary database.
 
 </Alert>
+
+### Entry Comments Disabled for System Models ([#6360](https://github.com/webiny/webiny-js/pull/6360))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The collaboration package was adding comments (the "Comments" button, side panel, and field markers) to system model entries like Tenant, Language, and Webhook. These internal entries are edited through their own screens where comment threads serve no purpose. Comments are now disabled for these models using a new `$collaboration:false` model tag. The API also rejects attempts to create threads on these entries.
 
 ## Infrastructure
 
@@ -1580,6 +1616,24 @@ The endpoint now returns `Cache-Control: public, max-age=0, s-maxage=31536000`. 
 
 The Website Builder API now includes a `getLatestPageByPath(path: String!)` query that returns the latest non-deleted revision at a given path, regardless of its status (draft, unpublished, or published). This lets you check whether a path is already taken by a draft without having to list every page. The existing `getPageByPath` query continues to return only published pages.
 
+### AI Assistant Can Now Build and Edit Pages ([#6275](https://github.com/webiny/webiny-js/pull/6275))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The admin assistant can now build and edit the page open in the Website Builder page editor. Previously, every assistant tool ran on the server, so the assistant couldn't modify the page held by the editor. The assistant can create, move, update, and delete page elements, with full undo support. When asked to build a new page from any other screen, it creates the page and opens it in the editor to continue.
+
+The assistant receives the page's title, path, element outline, and selected element as context, so prompts like "make this bigger" or "move the banner up" work naturally.
+
+<Alert type="info">
+
+This feature requires the `aiPowerups.websiteBuilder.pageGeneration` license capability.
+
+</Alert>
+
+### Theme Colors Now Appear as Presets in Style Color Pickers ([#6202](https://github.com/webiny/webiny-js/pull/6202))
+> ⏳ REVIEW-PENDING `@SvenAlHamad`: confirm this entry, then delete this line.
+
+The Website Builder editor's style color pickers (background, border, and color inputs) now show theme colors as selectable swatches. Previously, these pickers only allowed picking literal colors, which wouldn't follow theme changes. When your frontend theme defines `colors`, those values appear as presets above the free color picker. Selecting a theme color stores the CSS variable reference, so elements update automatically when the theme changes.
+
 ## Admin
 
 ### AI Power-Ups Settings Can Be Saved After Model Retirement ([#5867](https://github.com/webiny/webiny-js/pull/5867))
@@ -1982,6 +2036,29 @@ This release includes security improvements across multiple areas:
 > ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
 
 Breadcrumb navigation now uses different text colors to distinguish clickable steps from non-clickable labels. Clickable steps (like "Pages" or folder names) appear in a stronger color, while app and menu group labels (like "Website Builder") remain muted. This makes it clearer which breadcrumb items can be clicked.
+
+### Tenant Switcher in Navigation Header ([#6324](https://github.com/webiny/webiny-js/pull/6324))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The tenant switcher has moved from the admin header to the navigation sidebar header, making room for the AI assistant, notifications, and account menu. Tenants can now have a logo that appears in the sidebar header and switcher.
+
+- Root admins see every tenant with server-side search when there are more than 10.
+- Multi-tenant users see their linked tenants with logos.
+- Recent tenants are tracked per user and shown when the search field is empty.
+- The collapsed navigation rail displays the current tenant's logo.
+
+Tenants without a logo show their initials. Only the Root tenant displays the Webiny logo.
+
+### Workflows Force Publish ([#6345](https://github.com/webiny/webiny-js/pull/6345))
+> ⏳ REVIEW-PENDING `@brunozoric`: confirm this entry, then delete this line.
+
+A new "Force publish" setting lets staff maintain a list of users who may publish content from the editor even when its review is not approved. When a listed user publishes:
+
+- The entry or page is published immediately.
+- The open review is marked "Force published" with the user and timestamp.
+- Any running review step task is aborted.
+
+Configure this in Settings > Workflows > Force publish (BETA). The setting supports specifying users per app (CMS models or Website Builder pages). Content Reviews includes a "Force published" filter.
 
 ## File Manager
 
