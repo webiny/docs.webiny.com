@@ -457,6 +457,65 @@ The `webiny pulumi` command had a reversed stdin pipe, so input from the termina
 
 The `webiny` package previously installed `@webiny/db-dynamodb` as a direct dependency, which pulled in the AWS SDK and 22 `@aws-sdk/*` client packages. Standalone projects never use these. The DynamoDB package is now an optional peer dependency, so standalone projects no longer install unnecessary AWS dependencies.
 
+### OAuth Authorization Server and MCP Endpoint for AI Agents ([#6396](https://github.com/webiny/webiny-js/pull/6396))
+> ⏳ REVIEW-PENDING `@Pavel910`: confirm this entry, then delete this line.
+
+Webiny now acts as its own OAuth 2.1 authorization server, allowing external apps and AI agents to authenticate through Admin and act on behalf of a signed-in user without accessing the project's identity provider.
+
+**OAuth flows supported:**
+- Authorization code with PKCE (S256) using loopback or registered `https` redirects
+- RFC 8628 device grant for CLI tools and devices without browsers
+- Rotating refresh tokens (reusing a refresh token revokes the entire grant)
+
+**New endpoints:**
+- `/oauth/authorize`, `/oauth/token`, `/oauth/device`, `/oauth/revoke`, `/oauth/register`, `/oauth/jwks`
+- RFC 8414 metadata at `/.well-known/oauth-authorization-server[/<path>]`
+
+**Token characteristics:**
+- Access tokens are ES256 JWTs, valid for 30 minutes
+- Grants last 7 days from approval (refreshing doesn't extend them)
+- Tokens can be bound to a resource (RFC 8707)—a token for `/mcp` is refused on GraphQL
+
+**Multi-tenant support:** One connection (grant) can cover multiple tenants, all selected on the consent screen. A request whose `x-tenant` the grant doesn't cover gets a 401. Grants are automatically revoked when users are deleted or tenants are disabled.
+
+**MCP endpoint** at `/mcp` (Streamable HTTP):
+- Serves tools from the existing AI SDK tool registry
+- For multi-tenant connections, every tool gets a required `tenant` argument
+- MCP is opt-in with `aiPowerups: { mcp: true }` in feature flags
+
+**New Admin routes:**
+- `/oauth/authorize` — consent screen
+- `/device` — device login code entry
+- `/connected-apps` — user's own connections (from user menu)
+- `/access-management/connected-apps` — tenant connections in Settings
+
+**New file and page tools:**
+- File Manager: `listFiles`, `getFile`, `uploadFileInline`, `createFileUpload`/`completeFileUpload`, `importFileFromUrl`/`getFileImport`
+- Website Builder: `listPages`, `getPage`, `publishPage`, `unpublishPage`
+
+Configuration via `Api.BuildParam`:
+
+```typescript
+<Api.BuildParam
+  paramName="OAuth"
+  value={{
+    grantLifetime: 604800, // 7 days
+    accessTokenLifetime: 1800, // 30 minutes
+    clients: {
+      allowedRedirectHosts: ["myapp.com"],
+      dynamicRegistration: true,
+      metadataDocuments: true
+    }
+  }}
+/>
+```
+
+<Alert type="info">
+
+OAuth is enabled by default. To disable it, set `oauth: false` in your feature flags.
+
+</Alert>
+
 ## Headless CMS
 
 ### Modernised Storage Operations Architecture ([#5490](https://github.com/webiny/webiny-js/pull/5490))
@@ -1027,6 +1086,38 @@ Tenants created by sub-tenants automatically inherit their creator's storage. Th
 > ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
 
 The collaboration package was adding comments (the "Comments" button, side panel, and field markers) to system model entries like Tenant, Language, and Webhook. These internal entries are edited through their own screens where comment threads serve no purpose. Comments are now disabled for these models using a new `$collaboration:false` model tag. The API also rejects attempts to create threads on these entries.
+
+### Layout Panel with Field Search in the Entry Editor ([#6346](https://github.com/webiny/webiny-js/pull/6346), [#6347](https://github.com/webiny/webiny-js/pull/6347))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The content entry editor now has a **Layout** panel on the left side that displays the entry's fields as a tree structure. The tree mirrors the form's nesting: tabs, objects, list items, and dynamic zone items. Clicking a node focuses that field, opening any collapsed containers and scrolling to it. Fields with validation errors show their message beneath their label, with every container above marked red.
+
+A search box filters the tree to fields whose label contains the search text (case-insensitive). Matching text is shown in bold, and all containers with matches remain expanded during search. Pressing Escape clears the search.
+
+The panel uses the same `CollapsibleSidePanel` component as the page editor, collapsing to a 45px rail with a vertical label. When a live preview is active, the form also sits in a collapsible panel. The Layout, Form, and Preview panels remember their open/closed state in local storage.
+
+Additionally, the entry editor now includes an **AI assistant panel** on the right that can fill in and modify the entry open in the editor. The assistant works with the browser form directly—changes appear immediately and mark the form as dirty, letting you review before saving.
+
+The assistant receives context about the model and an outline of the entry's fields with each question. Available tools include:
+- `setEntryFieldValues`: sets fields by path (e.g., `title`, `seo.metaTitle`, `content.2.heading`)
+- `addEntryListItem`, `moveEntryListItem`, `removeEntryListItem`: modify lists and dynamic zones
+- `getEntryValues`: reads current form values including unsaved changes
+
+The assistant panel requires the `aiPowerups.adminAssistant` and `aiPowerups.cms.entryGeneration` feature flags.
+
+### Improved Performance for Webhook Dispatching ([#6398](https://github.com/webiny/webiny-js/pull/6398))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The webhook dispatcher runs on every CMS entry write. Previously, it queried for subscribed webhooks using a word-search filter (`events_contains`), which was expensive to plan on Postgres—consuming about 25% of statement time in write-heavy workloads.
+
+The dispatcher now queries using an exact match on the events list, which compiles to an indexed check on Postgres. It also reads all pages of results (not just the first 100) and only fetches webhook settings when at least one webhook matches.
+
+### Improved Performance for Entry Lookups by ID ([#6394](https://github.com/webiny/webiny-js/pull/6394))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+On Postgres, getting an entry by ID ran an `EXPLAIN` query to estimate matches, with the query keyed by the entry ID. This meant almost every lookup of a new ID triggered a planning query, consuming about 25% of statement time in read-heavy workloads.
+
+An `eq` or `in` filter on `entryId` or `id` now uses a fixed row estimate without calling the planner, eliminating the extra round trip.
 
 ## Infrastructure
 
@@ -2059,6 +2150,59 @@ A new "Force publish" setting lets staff maintain a list of users who may publis
 - Any running review step task is aborted.
 
 Configure this in Settings > Workflows > Force publish (BETA). The setting supports specifying users per app (CMS models or Website Builder pages). Content Reviews includes a "Force published" filter.
+
+### Use Cases and Repositories Return `Result` Like the API ([#6385](https://github.com/webiny/webiny-js/pull/6385))
+> ⏳ REVIEW-PENDING `@Pavel910`: confirm this entry, then delete this line.
+
+Every admin use case and repository now returns `Result<T, E>` with typed errors that extend `BaseError`, matching the API's pattern. Presenters, hooks, and components check `result.isFail()` instead of using `try/catch`.
+
+The layers match the API's structure:
+- **Gateways** throw only `GatewayError`, preserving the source's `code`, `message`, and `data`
+- **Repositories** return `Result`, wrapping gateway errors with `DomainError.from(error)`
+- **Use cases** return `Result` and export an `IXxxErrors` interface that extensions can augment
+
+```typescript
+import { Result, DomainError } from "webiny/admin";
+
+const result = await useCase.execute(params);
+if (result.isFail()) {
+  if (result.error.is("Cms/Entry/NotFound")) {
+    // Handle not found - error.data is typed for this code
+  }
+}
+```
+
+New primitives exported from `webiny/admin`:
+- `Result` and `ResultAsync` (now from `@webiny/feature`, not `@webiny/sdk`)
+- `BaseError`, `DomainError`, `GatewayError`
+- `unwrapGraphQLResponse()` for gateway implementations
+
+Error codes now follow a three-part `App/Entity/Error` format across both API and admin.
+
+### Bulk Use Cases and Admin Failure Events ([#6388](https://github.com/webiny/webiny-js/pull/6388))
+> ⏳ REVIEW-PENDING `@Pavel910`: confirm this entry, then delete this line.
+
+Every bulk action in the admin (Website Builder pages, Headless CMS entries, redirects, File Manager) now runs through its own bulk use case. Each bulk use case returns one `Result` per item and never goes through the single-item use case, so single-item decorators don't run in bulk.
+
+New bulk use cases are available:
+- **Pages**: publish, unpublish, delete, duplicate, move
+- **CMS entries**: publish, unpublish, delete, move (plus `...ByQuery` variants for "select all")
+- **Redirects**: delete, move
+- **Files**: delete, move
+
+Two new admin failure events let extensions react to rejected operations:
+- `PagePublishErrorEvent` with `{ id, error }` (eventType `page.publishError`)
+- `ScheduleActionErrorEvent` with `{ id, namespace, action, error }` (eventType `scheduleAction.error`)
+
+```typescript
+import { PagePublishErrorEventHandler } from "webiny/admin/website-builder/pages";
+
+export const MyHandler = PagePublishErrorEventHandler.create(({ event }) => {
+  if (event.error.is("MyApp/Page/ValidationFailed")) {
+    // Handle validation failure - error.data contains the issues
+  }
+});
+```
 
 ## File Manager
 
