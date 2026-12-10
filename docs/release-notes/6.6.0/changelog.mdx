@@ -516,6 +516,31 @@ OAuth is enabled by default. To disable it, set `oauth: false` in your feature f
 
 </Alert>
 
+### Upload Files Without File Manager ([#6401](https://github.com/webiny/webiny-js/pull/6401))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+You can now upload files directly to storage without creating a File Manager record. This is useful for user-specific files that don't need to appear in the File Manager interface — such as chat attachments or user avatars.
+
+Each file goes into a folder derived from the uploader's identity, so users can only write to their own space:
+
+- **Permanent files:** `uploads/<owner>/<purpose>/<id>/<name>`
+- **Temporary files:** `tmp/<yyyy-mm-dd>/<owner>/<id>/<name>`
+
+The API uses a purpose registry (`UserUploadPurpose`) where each purpose defines its own size limit and accepted file types. The server refuses requests for unregistered purposes.
+
+```typescript
+// Upload a user file via the SDK
+await sdk.fileManager.uploadUserFile({
+  purpose: "chat-attachment",
+  file: myFile,
+  name: "document.pdf",
+  type: "application/pdf",
+  onProgress: (progress) => console.log(progress)
+});
+```
+
+Temporary files under `tmp/` are blocked from asset delivery routes — only the server can read them directly by key. This prevents users from accessing temporary files through public URLs.
+
 ## Headless CMS
 
 ### Modernised Storage Operations Architecture ([#5490](https://github.com/webiny/webiny-js/pull/5490))
