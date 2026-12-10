@@ -1119,6 +1119,15 @@ On Postgres, getting an entry by ID ran an `EXPLAIN` query to estimate matches, 
 
 An `eq` or `in` filter on `entryId` or `id` now uses a fixed row estimate without calling the planner, eliminating the extra round trip.
 
+### Improved Read Performance on SQL Storage ([#6400](https://github.com/webiny/webiny-js/pull/6400))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+`long-text`, `rich-text`, and `json` field values were gzip-compressed on every storage backend, including Postgres and SQLite. This compression exists to keep DynamoDB items under its 400 KB limit, but SQL databases have no such constraint — Postgres already compresses large `jsonb` values internally.
+
+On Postgres, the unnecessary gzip overhead was significant: decompression accounted for roughly 12% of API CPU time under read load. A list query returning 30 entries with three `long-text` fields triggered 90 gunzip calls, each costing 20–33 µs of CPU.
+
+Field value compression is now disabled on SQL storage backends, reducing CPU usage for both reads and writes.
+
 ## Infrastructure
 
 ### Replaced Vulnerable `decompress` Library ([#5521](https://github.com/webiny/webiny-js/pull/5521))
