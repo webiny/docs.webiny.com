@@ -75,15 +75,15 @@ Webiny measured this setup on AWS with k6:
 - ElastiCache for Valkey on cache.t4g.small
 - an S3 bucket for files
 
-| Load                     | Highest rate with p95 under 1 s | p95 at that rate |
-| ------------------------ | ------------------------------- | ---------------- |
-| CMS reads (list and get) | 220 requests per second         | 124 ms           |
-| 90% reads, 10% writes    | 220 requests per second         | 822 ms           |
+| Load                     | Requests per second | p95    |
+| ------------------------ | ------------------- | ------ |
+| CMS reads (list and get) | 220                 | 124 ms |
+| 90% reads, 10% writes    | 200                 | 133 ms |
 
-At 200 requests per second, the p95 of the mixed load was 133 ms. Above that, each API process ran out of CPU and requests waited in a queue. Postgres was not the limit: RDS CPU stayed under 50%.
+These numbers show the limit of this test setup, not the limit of Webiny. A Node.js process runs its JavaScript on one CPU core. Each 2-core machine ran one API container, so each machine used about half of its CPU. Above about 220 requests per second, that one core was full and requests waited in a queue. Postgres was not the limit: RDS CPU stayed under 50%.
 
 <Alert type="info" title="Use both cores">
 
-A Node.js process runs its JavaScript on one CPU core. In the measured setup, each 2-core machine ran one API container, so one core did most of the work. A second API container per machine should use the other core. Webiny has not measured that setup yet.
+Run one API container per CPU core. On the 2-core machines above, a second API container per machine should use the second core and handle more load. Webiny has not measured that setup yet.
 
 </Alert>
