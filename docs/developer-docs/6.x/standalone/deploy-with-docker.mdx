@@ -1,0 +1,115 @@
+---
+id: d9k4hx2m
+title: Deploy with Docker
+description: Run a Webiny Standalone project in production on one machine with Docker Compose.
+---
+
+import { Alert } from "@/components/Alert";
+
+<Alert type="success" title="WHAT YOU'LL LEARN">
+
+- which Docker files a Standalone project has
+- how to run the whole project on one machine with `docker compose`
+- how to put it on a real domain with TLS
+- where the data lives and what to back up
+
+</Alert>
+
+## Overview
+
+Every Standalone project on SQLite or Postgres has the files to run it in Docker. `create-webiny-project` adds them:
+
+- `Dockerfile` builds two images, `api` and `admin`
+- `docker/` holds the nginx config of the `admin` image
+- `compose.yml` runs both images on one machine, plus Postgres in a Postgres project
+- `.dockerignore` keeps `node_modules`, `.webiny` and `.env` out of the images
+
+One machine with Docker is enough for most sites. On a 2-core machine, the API serves about 100 CMS reads per second. When you need failover or more capacity, run the same images on several machines. See [Run on Several Machines](/{version}/standalone/multiple-machines).
+
+PGlite projects get no Docker files. PGlite runs only next to `yarn dev`, so there is no database for a deployed API to use. Switch the project to Postgres first, as [Configure a Standalone Project](/{version}/standalone/configuration) describes.
+
+## The Two Images
+
+The `api` image runs `node start.mjs`. This one server handles GraphQL, file uploads, file delivery and websockets on port 3002.
+
+The `admin` image is nginx. It serves the Admin app and forwards every request under `/api/` to the `api` container. The Admin app calls the API at `/api` on its own domain, so the Admin image holds no URL. One Admin image works on every domain and in every environment.
+
+Neither image contains a secret or a URL. The API reads them from its environment when it starts.
+
+The images build on Linux, inside Docker. Native modules, such as `sharp` for image resizing, then match the Linux image, even when you build on a Mac.
+
+## Run It
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:8080`. The first visit shows the installation wizard, the same as with `yarn dev`.
+
+`compose.yml` passes the project's `.env` to the API, so the API uses the secrets `create-webiny-project` generated. Keep `.env` on the machine that runs the containers, and keep its values stable.
+
+The containers restart after a crash and after a reboot of the machine. To stop them:
+
+```bash
+docker compose down
+```
+
+`docker compose down` keeps the data. The data lives on Docker volumes, which `docker compose down -v` deletes.
+
+## Put It on a Domain
+
+Set the address people open in `.env`:
+
+```bash .env
+WEBINY_PUBLIC_URL=https://cms.example.com
+```
+
+`compose.yml` builds the API's URL from it: `https://cms.example.com/api`.
+
+Put a reverse proxy with TLS in front of port 8080. Caddy, Traefik, nginx or a cloud load balancer all work. The proxy must:
+
+- pass websockets through, because the Admin app uses them for live updates
+- send the `Host` header unchanged
+- keep its idle timeout under 65 seconds, the API's keep-alive timeout
+
+On Postgres, also set `WEBINY_PG_PASSWORD` in `.env` before the first start. Postgres keeps the password it was created with, and `compose.yml` falls back to `webiny`.
+
+## Where the Data Lives
+
+| Project  | Volume          | Contents                           |
+| -------- | --------------- | ---------------------------------- |
+| SQLite   | `webiny-data`   | the SQLite file and uploaded files |
+| Postgres | `postgres-data` | the database                       |
+| Postgres | `webiny-data`   | uploaded files                     |
+
+Back up these volumes. On Postgres, a `pg_dump` of the `webiny` database together with a copy of `webiny-data` is a complete backup. Store the secrets from `.env` with the backup, because the data cannot be read without the passphrase.
+
+## Use an External Database
+
+A managed Postgres takes backups and upgrades off your hands. Webiny was tested on Amazon RDS for PostgreSQL. To use a managed database:
+
+1. Delete the `postgres` service from `compose.yml`, and the `depends_on` that points to it.
+2. Set the `WEBINY_PG_*` variables of the `api` service to the managed database. Add `WEBINY_PG_SSL: "true"` when the database requires TLS.
+
+## Build the Images Separately
+
+`docker compose up --build` builds both images. A CI pipeline usually builds them one at a time and pushes them to a registry:
+
+```bash
+docker build --target api -t my-project-api .
+docker build --target admin -t my-project-admin .
+```
+
+When the API runs on its own domain, and not under `/api` on the Admin's domain, build the Admin app with the API's URL:
+
+```bash
+docker build --target admin --build-arg WEBINY_ADMIN_API_URL=https://api.example.com -t my-project-admin .
+```
+
+The API must then accept requests from the Admin app's origin (CORS). [CI/CD for Standalone](/{version}/standalone/ci-cd) shows a pipeline that builds and pushes both images.
+
+<Alert type="info" title="The /api routing">
+
+`yarn dev` and the `admin` image route requests the same way: `/api/*` goes to the API with the `/api` prefix removed. They also set the `X-Forwarded-Prefix: /api` header, so the file and upload URLs the API builds point back through the proxy. If you put your own proxy in front of the API instead of the `admin` image, it must do the same.
+
+</Alert>

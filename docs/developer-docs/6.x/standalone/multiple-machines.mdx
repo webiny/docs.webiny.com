@@ -1,0 +1,89 @@
+---
+id: m2w6yb8c
+title: Run on Several Machines
+description: What a Webiny Standalone project needs to run on more than one machine, and how that looks on AWS ECS and other container platforms.
+---
+
+import { Alert } from "@/components/Alert";
+
+<Alert type="success" title="WHAT YOU'LL LEARN">
+
+- what changes when the API runs on more than one machine
+- which shared services the API processes need
+- how teams run the images on AWS ECS and other platforms
+- how much traffic a measured setup handled
+
+</Alert>
+
+## Overview
+
+`compose.yml` runs everything on one machine. That machine is a single point of failure, and the only way to grow is a bigger machine. For failover or more capacity, run several API containers behind a load balancer.
+
+The images stay the same. What changes is where the API keeps its state. On one machine, the API can use a local file and a local folder. On several machines, every API process must reach the same database, the same files and the same message bus.
+
+## What the Project Needs
+
+| Part               | One machine                        | Several machines                                     |
+| ------------------ | ---------------------------------- | ---------------------------------------------------- |
+| Database           | SQLite or Postgres                 | Postgres, reachable from every API process           |
+| Uploaded files     | a folder on a volume               | an S3-compatible bucket (`<Infra.FileStorage.S3 />`) |
+| Websocket messages | nothing                            | Redis or Valkey, set in `WEBINY_REDIS_URL`           |
+| Entry point        | the `admin` container on port 8080 | a load balancer in front of the API containers       |
+
+Each part has a reason:
+
+- **Postgres:** a SQLite file lives on one disk, and only one machine can write to it.
+- **A bucket:** a file uploaded through one machine must be readable through every other machine.
+- **Redis or Valkey:** a browser holds its websocket open to one API process. When another process saves an entry, Redis carries the message to the process that holds the socket.
+- **The load balancer** spreads requests over the API containers and takes a failed one out of rotation.
+
+[Configure a Standalone Project](/{version}/standalone/configuration) shows the `webiny.config.tsx` changes. [Environment Variables](/{version}/standalone/environment-variables) lists the variables.
+
+Background tasks and scheduled publishing need nothing extra. Any API process can run them. A claim in the database makes sure only one process runs each task.
+
+## The Load Balancer
+
+The API asks three things of the load balancer:
+
+- It passes websockets through.
+- Its idle timeout is shorter than `WEBINY_KEEP_ALIVE_TIMEOUT_MS`, which defaults to 65 seconds. An AWS Application Load Balancer defaults to 60 seconds, which works.
+- It can check each API container's health.
+
+The API has no dedicated health route. Any HTTP answer from `/graphql` means the process is up. A `GET` returns a 4xx status, so set the health check to accept 200-499.
+
+Keep the `admin` image as the public entry point. Run it behind the public load balancer, and set its `WEBINY_API_UPSTREAM` to the internal address of the API containers, such as an internal load balancer or a service name. The `admin` image then removes the `/api` prefix and sets `X-Forwarded-Prefix: /api` as before. Most cloud load balancers, including the AWS Application Load Balancer, cannot remove a path prefix themselves.
+
+## Where Teams Run It
+
+Most teams use a managed container platform. You give it the two images and the number of copies to run. The platform starts the containers, replaces failed ones and rolls out new versions without downtime.
+
+- **AWS:** ECS with Fargate, an Application Load Balancer, RDS for PostgreSQL, ElastiCache for Valkey and S3.
+- **Google Cloud:** Cloud Run, Cloud SQL, Memorystore and Cloud Storage.
+- **Azure:** Container Apps and Azure Database for PostgreSQL. Azure Blob Storage has no S3 API, so use another S3-compatible service for files.
+- **Fly.io, Render, Railway:** a config file and a deploy command, with managed Postgres and Redis add-ons.
+- **Kubernetes:** a good fit when your company already runs it. It needs more configuration than the platforms above.
+
+On each platform, the work has two parts. You create the infrastructure once, usually with Terraform, OpenTofu, AWS CDK or Pulumi. Then a CI pipeline builds and pushes the images on every release and tells the platform to use the new ones. [CI/CD for Standalone](/{version}/standalone/ci-cd) covers the second part.
+
+## A Measured Setup
+
+Webiny measured this setup on AWS with k6:
+
+- 2 API containers, one per c7g.large machine (2 Graviton cores, 4 GB)
+- an internal Application Load Balancer, round-robin
+- RDS for PostgreSQL 17 on db.m7g.large
+- ElastiCache for Valkey on cache.t4g.small
+- an S3 bucket for files
+
+| Load                     | Requests per second | p95    |
+| ------------------------ | ------------------- | ------ |
+| CMS reads (list and get) | 220                 | 124 ms |
+| 90% reads, 10% writes    | 200                 | 133 ms |
+
+These numbers show the limit of this test setup, not the limit of Webiny. A Node.js process runs its JavaScript on one CPU core. Each 2-core machine ran one API container, so each machine used about half of its CPU. Above about 220 requests per second, that one core was full and requests waited in a queue. Postgres was not the limit: RDS CPU stayed under 50%.
+
+<Alert type="info" title="Use both cores">
+
+Run one API container per CPU core. On the 2-core machines above, a second API container per machine should use the second core and handle more load. Webiny has not measured that setup yet.
+
+</Alert>

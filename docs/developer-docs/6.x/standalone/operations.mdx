@@ -1,0 +1,71 @@
+---
+id: o8r3tf6v
+title: Operate a Standalone Project
+description: Size, monitor, stop, back up and upgrade a deployed Webiny Standalone project.
+---
+
+import { Alert } from "@/components/Alert";
+
+<Alert type="success" title="WHAT YOU'LL LEARN">
+
+- how much memory and CPU an API container needs
+- where the logs go and how to check health
+- what the API does when it is stopped
+- what to back up and how to upgrade
+
+</Alert>
+
+## Overview
+
+A deployed Standalone project is two kinds of container, `api` and `admin`, plus a database and file storage. This page covers the work after the first deploy. The `admin` container is nginx serving static files, so almost all of it is about `api`.
+
+## Size the API Containers
+
+Give each API container at least 512 MB of memory. 1 GB is comfortable. Below about 256 MB, requests slow down sharply.
+
+A Node.js process runs its JavaScript on one CPU core. One API process on one core served about 100 CMS reads per second in Webiny's measurements. When that core is fully used, requests wait in a queue and response times jump. [Run on Several Machines](/{version}/standalone/multiple-machines#a-measured-setup) has the full numbers.
+
+## Logs
+
+The API writes one JSON object per line to standard output. Docker, ECS, Cloud Run and Kubernetes all collect standard output. `WEBINY_API_LOG_LEVEL` sets the level: `trace`, `debug`, `info`, `warn`, `error` or `fatal`. The default is `info`.
+
+## Health Checks
+
+The API has no dedicated health route. Any HTTP answer from `/graphql` means the process is up and serving. A `GET` returns a 4xx status, so set the health check to accept 200-499.
+
+## Stopping and Restarting
+
+On `SIGTERM` or `SIGINT`, the API process:
+
+1. stops accepting new connections and closes idle keep-alive connections
+2. lets the requests already in flight finish
+3. hands unfinished background task work back to the database, so another process can continue it
+4. exits after at most 8 seconds, even if something is still running
+
+A second signal makes the process exit at once.
+
+The 8 seconds fit inside Docker's default stop timeout of 10 seconds. ECS, Cloud Run and Kubernetes give a container more time than that by default.
+
+Background tasks and scheduled publishing survive a restart. When an API process starts, it picks up tasks and scheduled actions that no process holds. A task interrupted by a crash continues after about a minute.
+
+## Back Up
+
+Back up three things together:
+
+- **the database**: a `pg_dump` of the Postgres database, or a copy of the SQLite file
+- **uploaded files**: the storage folder, or the S3 bucket, for example with bucket versioning
+- **the secrets**: `WEBINY_ENCRYPTION_PASSPHRASE`, `WEBINY_ENCRYPTION_SALT` and `WEBINY_HASHING_PEPPER`
+
+Without the secrets, a restored database is no use. Encrypted data cannot be read, and no password works.
+
+A managed Postgres, such as Amazon RDS or Google Cloud SQL, takes database backups by itself. [Deploy with Docker](/{version}/standalone/deploy-with-docker#where-the-data-lives) lists the volumes of the Docker setup.
+
+## Upgrade
+
+An upgrade is a new image:
+
+1. Raise the Webiny package versions in the project.
+2. Run `yarn dev` and check the project locally.
+3. Build and push new images, and roll them out like any other release.
+
+Upgrade one environment at a time, starting with the one people use least. Take a backup of the database before you upgrade production.

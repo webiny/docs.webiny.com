@@ -1,0 +1,18 @@
+AI Context: Run on Several Machines (multiple-machines.mdx)
+
+Source of Information:
+1. webiny-standalone-load-test repository: ec2-managed/ setup and notes/all-runs.md, "Published alpha: 6.6.0-alpha.16 on managed AWS services (2026-12-10)" (the measured numbers)
+2. webiny-js: packages/api-kernel-core/src/nodeHttp/createServerHandler.ts (keep-alive 65 s default, above an ALB's 60 s)
+3. webiny-js: packages/create-webiny-project/_templates/standalone/docker/docker/admin.conf.template (the admin image removes /api and sets X-Forwarded-Prefix)
+4. The load test's health check: no health route, any HTTP answer from /graphql counts as healthy.
+
+Key Documentation Decisions:
+1. No Terraform or other ready-made template is offered. Webiny ships none yet (planned after beta). The page explains what each part needs and lists platforms instead.
+2. The admin image stays the public entry point, because an AWS ALB cannot remove a path prefix and the API needs X-Forwarded-Prefix.
+3. The table shows the rates the setup handled comfortably (reads 220 req/s at 124 ms, mixed 200 req/s at 133 ms). The mixed-load p95 of 822 ms at 220 req/s is left out on purpose: it came from one Node process per 2-core machine saturating its single core, a limit of the test setup, and it made Webiny read as slow. RDS CPU was 46%.
+4. "A second API container per machine" is stated as unmeasured.
+
+Related Documents:
+- standalone/deploy-with-docker.mdx, standalone/ci-cd.mdx, standalone/environment-variables.mdx
+
+Tone: conceptual with concrete numbers.

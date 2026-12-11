@@ -225,6 +225,18 @@ export const Navigation = ({ children }: { children: React.ReactNode }) => {
                 </Group>
             </Group>
             <Group
+                title={"Standalone"}
+                icon={"/docs/menu-icons/architecture.svg"}
+                link={"standalone/configuration"}
+            >
+                <Page link={"standalone/configuration"} title={"Configuration"} />
+                <Page link={"standalone/environment-variables"} title={"Environment Variables"} />
+                <Page link={"standalone/deploy-with-docker"} title={"Deploy with Docker"} />
+                <Page link={"standalone/multiple-machines"} title={"Run on Several Machines"} />
+                <Page link={"standalone/ci-cd"} title={"CI/CD"} />
+                <Page link={"standalone/operations"} title={"Operations"} />
+            </Group>
+            <Group
                 title={"Reference"}
                 icon={"/docs/menu-icons/reference-manual.svg"}
                 link={"reference/extensions/api"}
