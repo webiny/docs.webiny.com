@@ -541,6 +541,19 @@ await sdk.fileManager.uploadUserFile({
 
 Temporary files under `tmp/` are blocked from asset delivery routes — only the server can read them directly by key. This prevents users from accessing temporary files through public URLs.
 
+### Docker Support for Standalone Projects ([#6410](https://github.com/webiny/webiny-js/pull/6410))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+New standalone projects now include Docker configuration out of the box. Previously, running a standalone project outside of `webiny watch` required manually copying a Dockerfile from the docs folder.
+
+`create-webiny-project` now generates these files for SQLite and Postgres standalone projects:
+
+- `Dockerfile` — builds two images: `api` (Node.js) and `admin` (nginx serving the Admin app)
+- `compose.yml` — runs the full stack on a single machine at `http://localhost:8080`
+- `.dockerignore` — excludes `node_modules`, `.webiny` and `.env` from builds
+
+The Admin image no longer requires the API URL at build time. nginx proxies `/api/*` requests to the API container, so one Admin image works across all environments. For an API on a separate domain, pass `--build-arg WEBINY_ADMIN_API_URL=...` during the build.
+
 ## Headless CMS
 
 ### Modernised Storage Operations Architecture ([#5490](https://github.com/webiny/webiny-js/pull/5490))
@@ -1153,6 +1166,16 @@ On Postgres, the unnecessary gzip overhead was significant: decompression accoun
 
 Field value compression is now disabled on SQL storage backends, reducing CPU usage for both reads and writes.
 
+### Automatic Cleanup of Temporary User Uploads ([#6405](https://github.com/webiny/webiny-js/pull/6405))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+Temporary user uploads are now automatically deleted after 24 hours. A new `fileManagerDeleteTemporaryUploads` task runs daily and removes expired temporary files while preserving permanent uploads.
+
+- **AWS deployments**: An EventBridge rule triggers cleanup at 03:30 UTC daily
+- **Standalone deployments**: A timer triggers cleanup every 6 hours
+
+This change also fixes an issue where the existing trash bin cleanup rule wasn't triggering because its EventBridge event was missing the required `detail` field.
+
 ## Infrastructure
 
 ### Replaced Vulnerable `decompress` Library ([#5521](https://github.com/webiny/webiny-js/pull/5521))
@@ -1758,6 +1781,21 @@ This feature requires the `aiPowerups.websiteBuilder.pageGeneration` license cap
 > ⏳ REVIEW-PENDING `@SvenAlHamad`: confirm this entry, then delete this line.
 
 The Website Builder editor's style color pickers (background, border, and color inputs) now show theme colors as selectable swatches. Previously, these pickers only allowed picking literal colors, which wouldn't follow theme changes. When your frontend theme defines `colors`, those values appear as presets above the free color picker. Selecting a theme color stores the CSS variable reference, so elements update automatically when the theme changes.
+
+### Detecting Missing Frontend in the Editor ([#6408](https://github.com/webiny/webiny-js/pull/6408))
+> ⏳ REVIEW-PENDING `@Pavel910`: confirm this entry, then delete this line.
+
+The Website Builder editor now detects when the preview frontend isn't available. Previously, if the Next.js frontend wasn't running, the editor showed "Loading preview..." indefinitely with no explanation.
+
+The editor now distinguishes between:
+
+- **Nothing listening** — the preview origin isn't responding
+- **No handshake** — something responded but didn't complete the `preview.ready` handshake
+- **Connection lost** — the frontend was connected but went away
+
+Each state shows an appropriate message with the origin URL, links to setup documentation, a Configure Frontend button, and a Try again option.
+
+A new "Load sample frontend" action lets you preview pages using Webiny's hosted sample at `wb-demo.webiny.com` without setting up your own frontend first. While using the sample, a banner explains that pages only render inside the editor and offers a Disconnect action to return to your configured domain.
 
 ## Admin
 
