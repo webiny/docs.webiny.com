@@ -97,7 +97,7 @@ module.exports.withTableOfContents = () => {
                                 )}</a>`;
                             }
                             if (children.type === "inlineCode") {
-                                return `<code>${children.value}</code>`;
+                                return `<code>{${JSON.stringify(children.value)}}</code>`;
                             } else {
                                 return escape(removeAnchor(children.value));
                             }
