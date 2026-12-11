@@ -17,18 +17,20 @@ import { Alert } from "@/components/Alert";
 
 ## Overview
 
-Webiny has two deployment targets. **Webiny Standalone** runs the platform as a long-running Node process on hardware you control, backed by a SQL database. The **AWS** target deploys the platform into your own AWS account on serverless infrastructure.
+Webiny has two deployment targets. **Webiny Standalone** runs the platform as a long-running Node.js server, backed by a SQL database, on any machine or container platform. The **AWS** target deploys the platform into your own AWS account on serverless infrastructure.
 
-Both come from the same Webiny version line and expose the same applications and the same extension APIs. They differ in what they require, how they scale, how identity is handled, and how much of the platform is finished. Standalone is in alpha and has no supported deployment path, so the choice today is less about long-term architecture and more about whether you need something running in production.
+Both come from the same Webiny version line and expose the same applications and the same extension APIs. They differ in what they require, how they scale, how identity is handled, and who runs the infrastructure. On AWS, `yarn webiny deploy` creates everything. On Standalone, you run two Docker images on a platform of your choice.
 
 If you only want to get Webiny started, go to [Quickstart](/{version}/get-started/quickstart) instead.
 
 ## What Each Target Requires
 
-Standalone asks for very little:
+To develop on Standalone, you need:
 
 - Node.js 24 or later, and Yarn
-- Nothing else. No cloud account, no credentials, and no database server at all if you choose SQLite
+- Nothing else. No cloud account, no credentials, and no database server if you choose SQLite or PGlite
+
+To run Standalone in production, you also need somewhere to run Docker containers, and a Postgres database once you outgrow one machine.
 
 The AWS target needs more in place first:
 
@@ -38,30 +40,29 @@ The AWS target needs more in place first:
 
 ## Side by Side
 
-| Dimension            | Standalone                                      | AWS                                         |
-| -------------------- | ----------------------------------------------- | ------------------------------------------- |
-| Status               | Alpha, published under the `alpha` npm tag      | Stable                                      |
-| Cloud account        | Not required                                    | AWS account with programmatic access        |
-| Content database     | SQLite file, or a Postgres server you run       | DynamoDB, optionally with OpenSearch        |
-| File storage         | Local directory in the project                  | Amazon S3                                   |
-| Runtime              | One long-running Node HTTP server               | Lambda functions behind managed services    |
-| Scaling              | Bounded by the machine it runs on               | Scales per request, managed by AWS          |
-| Identity             | Built-in provider, credentials in your database | Amazon Cognito                              |
-| Deploy environments  | None                                            | `dev`, `staging`, `prod`, and ad hoc        |
-| Deploy command       | None                                            | `yarn webiny deploy`                        |
-| Search and filtering | In memory, over entries loaded per query        | In memory, or served by an OpenSearch index |
-| Infrastructure cost  | None                                            | Usage-based, with an OpenSearch floor       |
-| Production use       | Not supported                                   | Supported                                   |
+| Dimension            | Standalone                                            | AWS                                         |
+| -------------------- | ----------------------------------------------------- | ------------------------------------------- |
+| Status               | Beta, new in 6.6.0                                    | Stable                                      |
+| Cloud account        | Not required                                          | AWS account with programmatic access        |
+| Content database     | SQLite, PGlite for development, or Postgres           | DynamoDB, optionally with OpenSearch        |
+| File storage         | A folder on disk, or any S3-compatible bucket         | Amazon S3                                   |
+| Runtime              | One long-running Node.js server per container         | Lambda functions behind managed services    |
+| Scaling              | More containers behind a load balancer                | Scales per request, managed by AWS          |
+| Identity             | Built-in provider, accounts in your database          | Amazon Cognito                              |
+| Deployment           | Docker images you run, with `docker compose` included | `yarn webiny deploy`                        |
+| Environments         | One image, settings per environment                   | `dev`, `staging`, `prod`, and ad hoc        |
+| Search and filtering | In SQL on Postgres, in memory on SQLite               | In memory, or served by an OpenSearch index |
+| Infrastructure cost  | Whatever your machines and database cost              | Usage-based, with an OpenSearch floor       |
 
 ## How They Behave
 
-**Scaling.** On AWS, the API runs as Lambda functions, so concurrency is handled for you and there are no servers to size. Standalone is a single Node process. Throughput is whatever that one machine can do, and there is no horizontal scaling story yet.
+**Scaling.** On AWS, the API runs as Lambda functions, so concurrency is handled for you and there are no servers to size. On Standalone, each API container is one Node.js process. You scale by running more containers behind a load balancer, with Postgres, an S3-compatible bucket and Redis shared between them. [Run on Several Machines](/{version}/standalone/multiple-machines) has measured numbers.
 
-**Identity.** AWS uses an Amazon Cognito user pool as the identity provider, which is also what makes [Cognito federation](/{version}/security/cognito-federation) available for SSO. Standalone uses Webiny's own built-in provider: accounts and credentials live in your project database, and sign-in is a JWT issued locally. The signing secrets ship with insecure development defaults that would have to be replaced before the instance was exposed to anyone.
+**Identity.** AWS uses an Amazon Cognito user pool as the identity provider, which is also what makes [Cognito federation](/{version}/security/cognito-federation) available for SSO. Standalone uses Webiny's own built-in provider. Accounts and password hashes live in your project database, and sign-in tokens are signed with a secret only your API knows. `create-webiny-project` generates that secret, and the other three, with random values.
 
-**Storage.** AWS stores content in DynamoDB and files in S3. Standalone stores content in SQLite or Postgres and writes uploaded files to a directory inside the project.
+**Storage.** AWS stores content in DynamoDB and files in S3. Standalone stores content in SQLite or Postgres. Files go to a folder on disk or to an S3-compatible bucket, such as AWS S3, Cloudflare R2 or Backblaze B2.
 
-**Search.** Both targets can filter and search entirely in the API process, loading a model's entries and applying the query in memory. That is what Standalone always does, and what a DynamoDB-only AWS project does. Adding Amazon OpenSearch on AWS replaces this with index-backed queries, which is the only configuration that gives ranked search and keeps list performance flat as models grow. [Database Setups](/{version}/infrastructure/introduction) covers the AWS side in more detail.
+**Search.** On Postgres, Standalone searches and filters in the database, with full-text search and indexed columns. On SQLite it loads a model's entries and filters them in memory, the same way a DynamoDB-only AWS project does. On AWS, adding Amazon OpenSearch replaces the in-memory path with index-backed queries. [Database Setups](/{version}/infrastructure/introduction) covers the AWS side in more detail.
 
 **Multi-tenancy** is not a difference between the targets. It is gated by your Webiny licence rather than by where you run, and tenant scoping is present in the storage layer of both. See [Upgrade to Business](/{version}/get-started/upgrade).
 
@@ -69,20 +70,16 @@ The AWS target needs more in place first:
 
 These are the specific things Standalone does not do today:
 
-- It is published only under the `alpha` npm tag, so it is absent from the current stable release
-- There is no deployment path. No Docker image, no infrastructure templates, and nothing to run it on beyond a developer machine
+- There is no ready-made infrastructure template, such as Terraform for AWS ECS. The Docker images and `compose.yml` are included, and the platform setup is yours
 - There is no content migration yet, in either direction, between Standalone and AWS. Project code is portable, content is not
-- It runs as one process, so throughput is bounded by one machine and there is no redundancy
-- Search and filtering happen in memory, so list response times grow with the number of entries in a model
-- There are no deploy environments, so there is no `dev`, `staging`, and `prod` separation
-- The default upload and auth signing secrets are development placeholders and are not safe outside your machine
-- Watching the API and Admin apps with a single command is not supported yet, so they run in separate terminals
+- The API has no dedicated health route. Health checks use `/graphql`
+- Cognito federation for SSO is AWS-only
 
 ## Cost Shape
 
 On AWS you pay for what the deployment uses. A DynamoDB-only project has a generous free tier and no fixed monthly cost, so an evaluation environment can be close to free. Adding Amazon OpenSearch introduces an always-on cluster that costs roughly **$25/month** even at the smallest configuration, and that cost applies per environment that runs it. Lambda, S3, CloudFront, and Cognito all bill on usage.
 
-Standalone has no infrastructure cost, because it runs on a machine you already have. There is nothing to host it on yet, so there is no hosting figure to give.
+On Standalone you pay for the machines and services you choose. One virtual machine running `docker compose` is the smallest setup. As a reference, the two-machine AWS setup measured in [Run on Several Machines](/{version}/standalone/multiple-machines) costs about **$365/month** at on-demand prices in eu-central-1: two c7g.large machines, RDS for PostgreSQL, ElastiCache and an Application Load Balancer.
 
 ## Moving Between Targets
 
@@ -100,8 +97,5 @@ This mirrors the constraint on the AWS side, where the database setup chosen at 
 
 Work in progress on the Standalone target, with no dates attached to any of it:
 
-- A Docker image, so Standalone can run somewhere other than a developer machine
-- Kubernetes and other cloud platforms after that
+- Ready-made infrastructure templates for common platforms, starting with AWS ECS
 - A migration script for moving content between instances
-
-Postgres is already available as an alternative to SQLite when you create a Standalone project.

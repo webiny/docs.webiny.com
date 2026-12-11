@@ -1,0 +1,74 @@
+---
+id: c5p1nz7j
+title: CI/CD for Standalone
+description: Build the Docker images of a Webiny Standalone project in CI, push them to a registry and roll them out.
+---
+
+import { Alert } from "@/components/Alert";
+
+<Alert type="success" title="WHAT YOU'LL LEARN">
+
+- how a Standalone deployment pipeline differs from the AWS one
+- where to find example GitHub Actions workflows
+- how one build moves through dev, staging and prod
+- how to roll out new images on common platforms
+
+</Alert>
+
+## Overview
+
+On AWS, `yarn webiny deploy` builds the project and creates the cloud resources. A Standalone project has no deploy command. Its pipeline builds Docker images and pushes them to a registry. Your container platform then pulls them and replaces the running containers.
+
+```
+git push → CI runs docker build → images go to a registry → the platform runs them
+```
+
+The images are the whole release. The machines that run them never run `yarn install` or a Webiny build.
+
+## Example Workflows
+
+The webiny-js repository has example GitHub Actions workflows in [`docs/gh-actions-workflows/standalone`](https://github.com/webiny/webiny-js/tree/next/docs/gh-actions-workflows/standalone). Copy them into your project's `.github/workflows/` folder.
+
+- **`pushDev.yml`, `pushStaging.yml`, `pushProd.yml`** run on a push to the `dev`, `staging` or `prod` branch. Each one builds the `api` and `admin` images and pushes them to the GitHub Container Registry, tagged with the environment name.
+- **`pullRequest.yml`** runs on pull requests. It checks formatting and lint, and builds both images without pushing them. A pull request creates no infrastructure, so there is nothing to clean up when it closes.
+
+The workflows push to `ghcr.io/<owner>/<repo>/api:<env>` and `ghcr.io/<owner>/<repo>/admin:<env>` with the automatic `GITHUB_TOKEN`. To use Docker Hub, Amazon ECR or another registry, change the `registry` and `tags` of the build steps.
+
+The workflows need no secrets for the build. The images hold no URLs and no secrets, so the same build runs in every environment.
+
+## Configure Each Environment on the Platform
+
+Each environment gets its settings from its container platform, not from CI. Set these on the `api` containers of each environment:
+
+- the four secrets: `WEBINY_UPLOAD_SECRET`, `WEBINY_SELF_HOSTED_AUTH_SECRET`, `WEBINY_ENCRYPTION_PASSPHRASE` and `WEBINY_HASHING_PEPPER`
+- `WEBINY_API_URL`, the environment's public API URL
+- the database and file storage variables
+
+Use the platform's secret store for the secrets, such as AWS Secrets Manager, Google Secret Manager or Kubernetes secrets. [Environment Variables](/{version}/standalone/environment-variables) lists every variable.
+
+Each environment needs its own secrets and its own database. Never share a database between environments.
+
+## Roll Out the New Images
+
+Each push workflow ends with a commented-out deploy step. Uncomment the one for your platform and fill in your names:
+
+```yaml .github/workflows/pushProd.yml
+- name: Deploy
+  run: aws ecs update-service --cluster <cluster> --service <service> --force-new-deployment
+```
+
+The other options in the file:
+
+- **Google Cloud Run:** `gcloud run deploy webiny-api --image ghcr.io/<owner>/<repo>/api:prod`
+- **Fly.io:** `flyctl deploy --image ghcr.io/<owner>/<repo>/api:prod`
+- **Kubernetes:** `kubectl set image deployment/webiny-api api=ghcr.io/<owner>/<repo>/api:prod`
+
+The step needs credentials for your platform. Add them as GitHub secrets, or use OpenID Connect where the platform supports it.
+
+Platforms that watch the registry, such as Render and Railway, pull new images by themselves and need no deploy step.
+
+<Alert type="info" title="Zero-downtime rollouts">
+
+ECS, Cloud Run and Kubernetes start the new containers first and wait until they pass the health check. Only then do they stop the old ones. [Operate a Standalone Project](/{version}/standalone/operations) explains what the API does when it is stopped.
+
+</Alert>

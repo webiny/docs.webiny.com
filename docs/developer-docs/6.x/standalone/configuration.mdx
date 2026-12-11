@@ -1,0 +1,115 @@
+---
+id: s7q2kd4w
+title: Configure a Standalone Project
+description: Choose the database, file storage, sign-in and mail settings of a Webiny Standalone project in webiny.config.tsx.
+---
+
+import { Alert } from "@/components/Alert";
+
+<Alert type="success" title="WHAT YOU'LL LEARN">
+
+- which extensions in `webiny.config.tsx` set up a Standalone project
+- how to switch between SQLite, PGlite and Postgres
+- how to store uploaded files on disk or in an S3-compatible bucket
+- which settings come from `webiny.config.tsx` and which from the environment
+
+</Alert>
+
+## Overview
+
+A Standalone project describes its infrastructure in `webiny.config.tsx`, the same file the AWS target uses. The `Infra` extensions pick the database and the file storage. Two auth extensions add sign-in, and `Api.Mailer.Smtp` sends email.
+
+`create-webiny-project` writes this file for the database you chose. You change it when the project moves from development to production, for example from a disk folder to an S3 bucket.
+
+## A Complete Example
+
+This is the file `create-webiny-project` writes for a Postgres project:
+
+```tsx webiny.config.tsx
+import React from "react";
+import { Infra } from "webiny/extensions";
+import { Api } from "webiny/extensions";
+import { SelfHostedAuth } from "@webiny/self-hosted-auth";
+import { SelfHostedAuthSql } from "@webiny/self-hosted-auth-sql/project";
+import { HeadlessCmsPg } from "@webiny/api-headless-cms-pg/project";
+import { AcoPg } from "@webiny/api-aco-pg/project";
+
+export const Extensions = () => {
+  return (
+    <>
+      <Infra.Postgres
+        host={process.env.WEBINY_PG_HOST || "localhost"}
+        port={Number(process.env.WEBINY_PG_PORT) || 5432}
+        user={process.env.WEBINY_PG_USER || "postgres"}
+        password={process.env.WEBINY_PG_PASSWORD || "postgres"}
+        database={process.env.WEBINY_PG_DATABASE || "webiny"}
+      />
+      <HeadlessCmsPg />
+      <AcoPg />
+
+      <Infra.FileStorage.Disk path={process.env.WEBINY_LOCAL_STORAGE_PATH || "./.webiny/storage"} />
+
+      <SelfHostedAuth />
+      <SelfHostedAuthSql />
+      <Api.Mailer.Smtp />
+    </>
+  );
+};
+```
+
+## Database
+
+Use exactly one of the three database extensions.
+
+**`<Infra.Sqlite filename="..." />`** keeps all data in one SQLite file. The template reads the path from `WEBINY_SQL_FILENAME` and falls back to `./.webiny/server.sqlite`. A relative path resolves against the project root. SQLite works for development and for a site that runs on one machine. Only one machine can use the file.
+
+**`<Infra.Postgres />`** connects to a Postgres server. It takes `host`, `port`, `user`, `password` and `database`, or one `connectionString` instead. Set `ssl` when a managed Postgres requires TLS. Postgres is the database for production, and the only one that works when the API runs on several machines.
+
+**`<Infra.Pglite dataDir="..." />`** runs PGlite, which is Postgres compiled to WebAssembly. `yarn dev` starts it next to the API. It behaves like Postgres, but it runs only on your machine.
+
+A project on Postgres or PGlite also needs `<HeadlessCmsPg />` and `<AcoPg />`. The first stores CMS entries in Postgres and runs search and filters in SQL. The second stores folder permissions. The Postgres and PGlite templates already include both.
+
+<Alert type="info" title="Development values and deployed values">
+
+The `process.env` fallbacks in the file only apply to `yarn dev`. A deployed API reads its connection settings from its environment when it starts, so one build can connect to a different database in each environment. [Environment Variables](/{version}/standalone/environment-variables) lists them.
+
+</Alert>
+
+## File Storage
+
+Uploaded files go to one of two places.
+
+**`<Infra.FileStorage.Disk path="..." />`** writes files to a folder. The template uses `./.webiny/storage`. A deployed API reads the folder from `WEBINY_LOCAL_STORAGE_PATH`. Every API process must see the same folder, so disk storage works only on one machine.
+
+**`<Infra.FileStorage.S3 bucket="..." />`** writes files to an S3-compatible bucket. AWS S3, Cloudflare R2, Backblaze B2, Google Cloud Storage, Garage and SeaweedFS all work. Use it when the API runs on several machines. Replace the `Disk` line with:
+
+```tsx webiny.config.tsx
+<Infra.FileStorage.S3 bucket={process.env.WEBINY_S3_BUCKET || "set-at-runtime"} />
+```
+
+The bucket name is not built into the API. The API reads `WEBINY_S3_BUCKET` and the other `WEBINY_S3_*` variables when it starts. With no access keys set, the API uses the AWS SDK's default credentials, such as an instance role or a task role. Uploads still go through the API, so the bucket needs no CORS rules.
+
+## Sign-In
+
+`<SelfHostedAuth />` adds Webiny's built-in identity provider: the sign-in screen in the Admin app and the tokens the API checks. `<SelfHostedAuthSql />` stores the accounts in the project's database. The API signs tokens with `WEBINY_SELF_HOSTED_AUTH_SECRET`, which must be the same on every API process.
+
+## Mail
+
+`<Api.Mailer.Smtp />` sends email over SMTP. Enter the server in the Admin app under **Settings > Mailer**, or pass `host`, `port`, `user`, `password` and `from` to the extension. For Resend, SendGrid or Amazon SES, run `yarn webiny extension mailer/resend` (or `mailer/sendgrid`, `mailer/ses`) and remove `<Api.Mailer.Smtp />`.
+
+## Secrets
+
+`webiny.config.tsx` holds no secrets. The API reads four of them from its environment and refuses to start without them:
+
+- `WEBINY_UPLOAD_SECRET` signs upload tokens
+- `WEBINY_SELF_HOSTED_AUTH_SECRET` signs sign-in tokens
+- `WEBINY_ENCRYPTION_PASSPHRASE` is the encryption key
+- `WEBINY_HASHING_PEPPER` goes into every password and API key hash
+
+`create-webiny-project` writes random values for them into `.env`, and `yarn dev` reads that file. A deployed API needs its own values in its environment.
+
+<Alert type="warning" title="Keep the secrets stable">
+
+Back up the passphrase and the pepper. A new passphrase makes encrypted data unreadable. A new pepper stops every existing password and API key from working.
+
+</Alert>

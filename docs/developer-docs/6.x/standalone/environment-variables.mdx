@@ -1,0 +1,116 @@
+---
+id: e3vn8r1t
+title: Standalone Environment Variables
+description: Every environment variable a deployed Webiny Standalone API and Admin image read, with defaults.
+---
+
+import { Alert } from "@/components/Alert";
+
+<Alert type="success" title="WHAT YOU'LL LEARN">
+
+- which variables a deployed Standalone API needs to start
+- how to connect it to Postgres, an S3 bucket and Redis
+- which variables tune limits and logging
+- which variables the Docker setup adds
+
+</Alert>
+
+## Overview
+
+A deployed Standalone API takes all of its settings from environment variables when it starts. Nothing environment-specific is built into the image, so one image runs in every environment.
+
+The API checks the required variables at startup. When one is missing or blank, it refuses to start and names every variable that is wrong.
+
+`yarn dev` reads the project's `.env` file and sets the URLs itself, so you need none of this during development.
+
+## Required
+
+| Variable                         | What it does                                                                                  |
+| -------------------------------- | --------------------------------------------------------------------------------------------- |
+| `WEBINY_API_URL`                 | The API's public URL, for example `https://cms.example.com/api`. File and upload URLs use it. |
+| `WEBINY_UPLOAD_SECRET`           | Signs upload tokens.                                                                          |
+| `WEBINY_SELF_HOSTED_AUTH_SECRET` | Signs sign-in tokens. Needed while `webiny.config.tsx` has `<SelfHostedAuth />`.              |
+| `WEBINY_ENCRYPTION_PASSPHRASE`   | The encryption key. A Standalone API always encrypts.                                         |
+| `WEBINY_HASHING_PEPPER`          | Goes into every password and API key hash.                                                    |
+
+Optional, next to these:
+
+| Variable                 | What it does                                                              |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `WEBINY_ADMIN_URL`       | The Admin app's public URL. Websites built with the starter kits read it. |
+| `WEBINY_ENCRYPTION_SALT` | A salt for the encryption key.                                            |
+
+<Alert type="warning" title="Keep the secrets stable">
+
+Back up the passphrase, the salt and the pepper. Changing the passphrase or the salt makes encrypted data unreadable. Changing the pepper stops every existing password from working.
+
+</Alert>
+
+## Database
+
+**SQLite:** set `WEBINY_SQL_FILENAME` to a file on a persistent volume.
+
+**Postgres:** set `WEBINY_PG_HOST`, `WEBINY_PG_PORT`, `WEBINY_PG_USER`, `WEBINY_PG_PASSWORD` and `WEBINY_PG_DATABASE`. Or set all five in one `WEBINY_PG_CONNECTION_STRING`.
+
+Optional Postgres settings use node-postgres defaults when unset:
+
+| Variable                                                                                                                                         | What it does                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `WEBINY_PG_SSL`, `WEBINY_PG_SSL_CA`, `WEBINY_PG_SSL_CERT`, `WEBINY_PG_SSL_KEY`, `WEBINY_PG_SSL_REJECT_UNAUTHORIZED`                              | TLS. Set it here or in `WEBINY_PG_CONNECTION_STRING`, not in both: the API refuses to connect when both are set. |
+| `WEBINY_PG_CONNECTION_TIMEOUT_MILLIS`, `WEBINY_PG_STATEMENT_TIMEOUT`, `WEBINY_PG_QUERY_TIMEOUT`, `WEBINY_PG_IDLE_IN_TRANSACTION_SESSION_TIMEOUT` | Timeouts, in milliseconds.                                                                                       |
+| `WEBINY_PG_KEEP_ALIVE`, `WEBINY_PG_KEEP_ALIVE_INITIAL_DELAY_MILLIS`                                                                              | TCP keep-alive.                                                                                                  |
+| `WEBINY_PG_POOL_MAX`                                                                                                                             | Connections per API process.                                                                                     |
+| `WEBINY_PG_RETRY_MS`                                                                                                                             | How long a read or transaction that lost its connection is retried. Default 15000. `0` turns retries off.        |
+| `WEBINY_PG_APPLICATION_NAME`, `WEBINY_PG_OPTIONS`, `WEBINY_PG_PARSE_INPUT_DATES_AS_UTC`                                                          | Passed to node-postgres.                                                                                         |
+
+## File Storage
+
+**Disk** (`<Infra.FileStorage.Disk />`): set `WEBINY_LOCAL_STORAGE_PATH` to a folder on a persistent volume. Every API process must see the same folder.
+
+**S3-compatible bucket** (`<Infra.FileStorage.S3 />`):
+
+| Variable                                                 | What it does                                                                                 |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `WEBINY_S3_BUCKET`                                       | The bucket name.                                                                             |
+| `WEBINY_S3_REGION`                                       | The bucket's region. `auto` for Cloudflare R2. Defaults to `AWS_REGION`.                     |
+| `WEBINY_S3_ENDPOINT`                                     | The service's endpoint. Leave it unset for AWS S3.                                           |
+| `WEBINY_S3_FORCE_PATH_STYLE`                             | `true` puts the bucket name in the path. Most self-hosted services need it.                  |
+| `WEBINY_S3_PREFIX`                                       | A prefix for every key, so several projects can share one bucket.                            |
+| `WEBINY_S3_ACCESS_KEY_ID`, `WEBINY_S3_SECRET_ACCESS_KEY` | Access keys. Leave both unset to use the AWS SDK's default credentials, such as a task role. |
+
+## Several API Processes
+
+| Variable                       | What it does                                                                                                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WEBINY_REDIS_URL`             | A Redis or Valkey server, as `redis://` or `rediss://`. It carries websocket messages between API processes. Required when more than one API process runs. One process needs nothing.   |
+| `WEBINY_KEEP_ALIVE_TIMEOUT_MS` | How long an idle HTTP connection stays open. Default 65000. Keep it above the idle timeout of the load balancer in front of the API. Below it, the load balancer sometimes answers 502. |
+
+## Limits and Logging
+
+| Variable                                 | What it does                                                                                                                                    |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WEBINY_API_MAX_REQUEST_BODY_BYTES`      | The largest request body the API accepts, in bytes. Default 134217728 (128 MiB). A larger body gets 413. Keep it above 100 MiB for SDK uploads. |
+| `WEBINY_API_LOG_LEVEL`                   | `trace`, `debug`, `info`, `warn`, `error` or `fatal`. Default `info`.                                                                           |
+| `WEBINY_RECORD_LOCK_TIMEOUT`             | How long a record lock lasts without activity, in seconds. Default 60, at least 30.                                                             |
+| `WEBINY_TRASH_BIN_RETENTION_PERIOD_DAYS` | How long deleted entries stay in the trash bin. Default 90.                                                                                     |
+
+## Licence and AI Keys
+
+| Variable                                                                                                                  | What it does                                                       |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `WEBINY_PROJECT_ID`, `WEBINY_PROJECT_API_KEY`                                                                             | The Webiny Control Panel licence.                                  |
+| `WEBINY_API_OPENAI_API_KEY`, `WEBINY_API_ANTHROPIC_API_KEY`, `WEBINY_API_GOOGLE_API_KEY`, `WEBINY_API_OPENROUTER_API_KEY` | Keys for the AI features, when an extension does not pass its own. |
+
+## Docker Setup
+
+The Docker files in a Standalone project add three more. [Deploy with Docker](/{version}/standalone/deploy-with-docker) explains them.
+
+| Variable               | Where                               | What it does                                                                                                                                             |
+| ---------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WEBINY_PUBLIC_URL`    | `.env`, read by `compose.yml`       | The address people open. `compose.yml` sets `WEBINY_API_URL` and `WEBINY_ADMIN_URL` from it. Default `http://localhost:8080`.                            |
+| `WEBINY_API_UPSTREAM`  | the `admin` container               | Where the Admin image's nginx sends `/api/*`. Default `http://api:3002`.                                                                                 |
+| `WEBINY_ADMIN_API_URL` | build argument of the `admin` image | The API's URL, built into the Admin app. Leave it unset when the API is under `/api` on the Admin's domain. Set it only when the API has its own domain. |
+
+## Development Only
+
+`WEBINY_API_PORT` and `WEBINY_ADMIN_PORT` in `.env.example` apply only to `yarn dev`. A deployed API listens on `PORT`, which the API image sets to 3002.

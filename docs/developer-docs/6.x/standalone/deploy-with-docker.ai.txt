@@ -1,0 +1,18 @@
+AI Context: Deploy with Docker (deploy-with-docker.mdx)
+
+Source of Information:
+1. webiny-js PR #6410: packages/create-webiny-project/_templates/standalone/docker/ (Dockerfile with deps, build-api, build-admin, api and admin stages; docker/admin.conf.template; docker/api-proxy.conf; .dockerignore) and {sqlite,postgres}/compose.yml
+2. webiny-js: SetupStandaloneWebinyProject.ts (copies the Docker files only when the storage template has compose.yml, so PGlite gets none)
+3. Tested by building and running both compose files on 6.6.0-alpha.16 projects: install, sign-in, upload, image resizing, restart with data kept.
+4. Load test (webiny-standalone-load-test, alpha.16): one API process on a 2-core c7g.large handled about 100-110 CMS reads per second before its core was full.
+
+Key Documentation Decisions:
+1. One machine is presented as a normal production setup, not a toy. Most sites fit on it.
+2. The reverse proxy requirements are listed (websockets, Host header, idle timeout under 65 s) because each one breaks something specific when missed.
+3. The "/api routing" alert explains X-Forwarded-Prefix for readers who replace the admin image with their own proxy.
+4. Backups include the secrets, because a database without them is unreadable.
+
+Related Documents:
+- standalone/multiple-machines.mdx, standalone/ci-cd.mdx, standalone/operations.mdx
+
+Tone: practical, steps and commands.
