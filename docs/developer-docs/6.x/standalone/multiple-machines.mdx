@@ -27,14 +27,14 @@ The images stay the same. What changes is where the API keeps its state. On one 
 
 | Part               | One machine                        | Several machines                                     |
 | ------------------ | ---------------------------------- | ---------------------------------------------------- |
-| Database           | SQLite or Postgres                 | Postgres, reachable from every API process           |
+| Database           | Postgres                           | Postgres, reachable from every API process           |
 | Uploaded files     | a folder on a volume               | an S3-compatible bucket (`<Infra.FileStorage.S3 />`) |
 | Websocket messages | nothing                            | Redis or Valkey, set in `WEBINY_REDIS_URL`           |
 | Entry point        | the `admin` container on port 8080 | a load balancer in front of the API containers       |
 
 Each part has a reason:
 
-- **Postgres:** a SQLite file lives on one disk, and only one machine can write to it.
+- **Postgres:** every API process reads and writes the same database.
 - **A bucket:** a file uploaded through one machine must be readable through every other machine.
 - **Redis or Valkey:** a browser holds its websocket open to one API process. When another process saves an entry, Redis carries the message to the process that holds the socket.
 - **The load balancer** spreads requests over the API containers and takes a failed one out of rotation.
