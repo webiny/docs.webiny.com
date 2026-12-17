@@ -1,0 +1,42 @@
+---
+id: 6ke70m7e
+title: Webiny 6.5.5 Changelog
+description: See what's new in Webiny version 6.5.5
+---
+
+import { GithubRelease } from "@/components/GithubRelease";
+import { Alert } from "@/components/Alert";
+
+<GithubRelease version={"6.5.5"} />
+
+## Development
+
+### Removed Unused Dependencies ([#6356](https://github.com/webiny/webiny-js/pull/6356), [#6359](https://github.com/webiny/webiny-js/pull/6359))
+
+Some dependencies were never used, or pulled outdated package versions into every Webiny project. These have been removed:
+
+- `cheerio`, which required `parse5@^7`. The `postProcessHtml` function in `@webiny/lexical-converter` now uses the DOM directly instead.
+- `raw-loader` and `url-loader`, which required `schema-utils@^3`.
+- Three self-hosted packages that the 6.5 release line never used: `@webiny/api-scheduler-server`, `@webiny/api-websockets-server` and `@webiny/api-file-manager-server`. Their dependencies, including `bree`, `p-wait-for` and `@fastify/multipart`, are removed with them.
+
+After this change, `yarn.lock` contains only `parse5` 8.x and `schema-utils` 4.x. You no longer need Yarn `resolutions` to force the newer versions.
+
+## Admin
+
+### Configurable Temporary Password Validity for Cognito ([#6397](https://github.com/webiny/webiny-js/pull/6397))
+
+Cognito temporary passwords previously expired after a fixed 7 days. Users who didn't sign in within that window received an "invalid login" error and required an admin to reset their password. You can now configure this via the `temporaryPasswordValidityDays` prop on `<Cognito/>` in your `webiny.config.tsx`:
+
+```typescript
+import { Cognito } from "webiny/cognito";
+
+export default {
+  extensions: [
+    Cognito({
+      temporaryPasswordValidityDays: 30
+    })
+  ]
+};
+```
+
+The value must be a whole number from 0 to 365 (the range Cognito allows). Without this prop, the default remains 7 days. After changing this value, deploy the Core app for it to take effect.
