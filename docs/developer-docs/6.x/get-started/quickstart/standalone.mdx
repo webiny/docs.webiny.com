@@ -45,12 +45,12 @@ Standalone (Node HTTP server + SQL storage) — BETA
 The second prompt asks for a database:
 
 - **SQLite** keeps everything in one file inside the project. It needs nothing installed. Use it for development only.
-- **PGlite** is Postgres compiled to WebAssembly. Webiny starts it next to the API, so it also needs nothing installed. It runs only on your machine, for development only.
-- **PostgreSQL** connects to a Postgres server you run. It is the database for production. By default, the project connects to `localhost:5432` as user `postgres` with password `postgres`, and uses the `webiny` database. Set the `WEBINY_PG_*` variables in `.env` to connect to another server.
+- **PostgreSQL** is the database for production. During development, `yarn dev` runs PGlite, which is Postgres compiled to WebAssembly, next to the API. You install nothing. A build and `webiny serve` connect to a Postgres server instead. By default, that is `localhost:5432` as user `postgres` with password `postgres`, with the `webiny` database. Set the `WEBINY_PG_*` variables in `.env` to connect to another server.
+- **Supabase** connects to Postgres in a Supabase project of your own, during development too. Before the first start, you create two database roles and set four `SUPABASE_*` variables. [Configure a Standalone Project](/{version}/standalone/configuration#supabase) shows how.
 
 <Alert type="warning" title="Production runs on Postgres">
 
-SQLite and PGlite are development databases. Webiny is tested in production on Postgres only. If the project will go to production, choose PostgreSQL now, or switch to it later as [Configure a Standalone Project](/{version}/standalone/configuration) describes.
+SQLite is a development database. Webiny is tested in production on Postgres only. If the project will go to production, choose PostgreSQL or Supabase now, or switch later as [Configure a Standalone Project](/{version}/standalone/configuration) describes.
 
 </Alert>
 
@@ -58,7 +58,13 @@ The last prompt asks which AI agent you use, so the project gets the matching co
 
 `create-webiny-project` writes random values for the four secrets the API needs into the project's `.env` file. Keep that file. A new encryption passphrase makes encrypted data unreadable, and a new pepper stops every existing password from working.
 
-A SQLite or PostgreSQL project also gets a `Dockerfile` and a `compose.yml`. With them, `docker compose up --build` runs the project in Docker at `http://localhost:8080`. For production, use the PostgreSQL setup. [Deploy with Docker](/{version}/standalone/deploy-with-docker) explains both files. A PGlite project gets neither, because PGlite runs only next to `yarn dev`.
+`.env` is not committed. A developer who clones the project has no secrets, and the API does not start without them. `.env.example` lists the four secrets. Generate a value for each one with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
+
+A SQLite or PostgreSQL project also gets a `Dockerfile` and a `compose.yml`. With them, `docker compose up --build` runs the project in Docker at `http://localhost:8080`. For production, use the PostgreSQL setup. [Deploy with Docker](/{version}/standalone/deploy-with-docker) explains both files. A Supabase project gets neither file.
 
 ## Start It
 
@@ -67,9 +73,9 @@ cd my-webiny-project
 yarn dev
 ```
 
-`yarn dev` builds the API and the Admin app, starts both, and rebuilds them when you change code. Both run behind one address, `http://localhost:3001`. The Admin app is at the root and the API is under `/api`. If port 3001 is taken, Webiny uses the next free port and prints the address.
+`yarn dev` builds the API and the Admin app, starts both, and rebuilds them when you change code. Both run behind one address, `http://localhost:3001`. The Admin app is at the root and the API is under `/api`. If port 3001 is taken, Webiny uses the next free port and prints the address. Set `WEBINY_PORT` in `.env` to choose the port.
 
-On SQLite, data is written to `.webiny/server.sqlite`. Uploaded files go to `.webiny/storage`. Both paths resolve against the project root, so data survives rebuilds and restarts.
+On SQLite, data is written to `.webiny/server.sqlite`. On PostgreSQL, PGlite keeps its data in `.webiny/postgres`. Uploaded files go to `.webiny/storage`. Both paths resolve against the project root, so data survives rebuilds and restarts.
 
 ## Your First Admin Account
 
@@ -81,7 +87,7 @@ Standalone signs users in with Webiny's built-in identity provider, not Amazon C
 
 Search depends on the database you chose.
 
-**PostgreSQL and PGlite** search in the database. Every word of the search term must match a word in one of the model's searchable fields. The last word also matches the start of a word, so results appear while the user types. Filters and sorting also run in the database, so list queries stay fast as a model grows.
+**PostgreSQL and Supabase** search in the database. Every word of the search term must match a word in one of the model's searchable fields. The last word also matches the start of a word, so results appear while the user types. Filters and sorting also run in the database, so list queries stay fast as a model grows.
 
 **SQLite** searches in the API process. Webiny loads the model's entries and applies the search, filters, sorting and paging in memory. A search word matches as a case-insensitive substring, with no stemming and no relevance ranking. Response times grow with the number of entries in a model. This is one more reason SQLite is for development only.
 

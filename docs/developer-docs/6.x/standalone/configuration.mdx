@@ -9,7 +9,7 @@ import { Alert } from "@/components/Alert";
 <Alert type="success" title="WHAT YOU'LL LEARN">
 
 - which extensions in `webiny.config.tsx` set up a Standalone project
-- how to switch between SQLite, PGlite and Postgres
+- how to switch between SQLite, Postgres and Supabase
 - how to store uploaded files on disk or in an S3-compatible bucket
 - which settings come from `webiny.config.tsx` and which from the environment
 
@@ -31,23 +31,26 @@ import { Infra } from "webiny/extensions";
 import { Api } from "webiny/extensions";
 import { SelfHostedAuth } from "@webiny/self-hosted-auth";
 import { SelfHostedAuthSql } from "@webiny/self-hosted-auth-sql/project";
-import { HeadlessCmsPg } from "@webiny/api-headless-cms-pg/project";
-import { AcoPg } from "@webiny/api-aco-pg/project";
 
 export const Extensions = () => {
   return (
     <>
-      <Infra.Postgres
-        host={process.env.WEBINY_PG_HOST || "localhost"}
-        port={Number(process.env.WEBINY_PG_PORT) || 5432}
-        user={process.env.WEBINY_PG_USER || "postgres"}
-        password={process.env.WEBINY_PG_PASSWORD || "postgres"}
-        database={process.env.WEBINY_PG_DATABASE || "webiny"}
-      />
-      <HeadlessCmsPg />
-      <AcoPg />
+      <Infra.IsLocalDev>
+        <Infra.Pglite dataDir="./.webiny/postgres" />
+      </Infra.IsLocalDev>
+      <Infra.IsNotLocalDev>
+        <Infra.Postgres
+          host={process.env.WEBINY_PG_HOST || "localhost"}
+          port={Number(process.env.WEBINY_PG_PORT) || 5432}
+          user={process.env.WEBINY_PG_USER || "postgres"}
+          password={process.env.WEBINY_PG_PASSWORD || "postgres"}
+          database={process.env.WEBINY_PG_DATABASE || "webiny"}
+        />
+      </Infra.IsNotLocalDev>
 
-      <Infra.FileStorage.Disk path={process.env.WEBINY_LOCAL_STORAGE_PATH || "./.webiny/storage"} />
+      <Infra.FileStorage.Disk
+        path={process.env.WEBINY_LOCAL_STORAGE_PATH || "./.webiny/storage"}
+      />
 
       <SelfHostedAuth />
       <SelfHostedAuthSql />
@@ -59,21 +62,59 @@ export const Extensions = () => {
 
 ## Database
 
-Use exactly one of the three database extensions.
+Use one database extension at a time.
 
 **`<Infra.Sqlite filename="..." />`** keeps all data in one SQLite file. The template reads the path from `WEBINY_SQL_FILENAME` and falls back to `./.webiny/server.sqlite`. A relative path resolves against the project root. SQLite is for development only. Webiny is not tested on SQLite in production, so use Postgres there.
 
 **`<Infra.Postgres />`** connects to a Postgres server. It takes `host`, `port`, `user`, `password` and `database`, or one `connectionString` instead. Set `ssl` when a managed Postgres requires TLS. Postgres is the database for production, and the only one that works when the API runs on several machines.
 
-**`<Infra.Pglite dataDir="..." />`** runs PGlite, which is Postgres compiled to WebAssembly. `yarn dev` starts it next to the API. It behaves like Postgres, but it runs only on your machine, for development only.
+**`<Infra.Pglite dataDir="..." />`** runs PGlite, which is Postgres compiled to WebAssembly. `yarn dev` starts it next to the API, so development needs no Postgres server. It behaves like Postgres, but it runs only on your machine, for development only.
 
-A project on Postgres or PGlite also needs `<HeadlessCmsPg />` and `<AcoPg />`. The first stores CMS entries in Postgres and runs search and filters in SQL. The second stores folder permissions. The Postgres and PGlite templates already include both.
+**`<Infra.Supabase />`** connects to Postgres in your own Supabase project. The [Supabase](#supabase) section below explains it.
+
+The Postgres, PGlite and Supabase extensions also add two storage modules. One stores CMS entries in Postgres and runs search and filters in SQL. The other stores folder permissions. A config that still renders `<HeadlessCmsPg />` and `<AcoPg />` itself keeps working.
+
+**`<Infra.IsLocalDev>`** renders its children only under `yarn dev`. **`<Infra.IsNotLocalDev>`** renders them in a build and in `webiny serve`. The Postgres template uses the two to run PGlite during development and a Postgres server when deployed. Under `yarn dev`, PGlite replaces every `WEBINY_PG_*` setting from `.env`, so development never connects to a deployed database. To use a Postgres server during development too, remove the `<Infra.IsLocalDev>` block and the `<Infra.IsNotLocalDev>` wrapper.
 
 <Alert type="info" title="Development values and deployed values">
 
 The `process.env` fallbacks in the file only apply to `yarn dev`. A deployed API reads its connection settings from its environment when it starts, so one build can connect to a different database in each environment. [Environment Variables](/{version}/standalone/environment-variables) lists them.
 
 </Alert>
+
+## Supabase
+
+`create-webiny-project` offers Supabase as a database. The project renders:
+
+```tsx webiny.config.tsx
+<Infra.Supabase
+  poolerHost={process.env.SUPABASE_POOLER_HOST || ""}
+  projectRef={process.env.SUPABASE_PROJECT_REF || ""}
+  appPassword={process.env.SUPABASE_APP_PASSWORD || ""}
+  migratorPassword={process.env.SUPABASE_MIGRATOR_PASSWORD || ""}
+/>
+```
+
+Webiny never connects as the `postgres` user. It uses two roles:
+
+- **an app role**, `webiny_app`, which only reads and writes rows. Requests use it, through Supabase's transaction pooler on port 6543.
+- **a migrator role**, `webiny_migrator`, which owns the `webiny` schema. The schema setup at startup uses it, through the session pooler on port 5432.
+
+TLS is verified against Supabase's root CA, which ships with Webiny.
+
+Set it up once, before the first start:
+
+1. Open the SQL editor in the Supabase Dashboard. Run `node_modules/@webiny/supabase/infra/supabase-roles.sql` as `postgres`, with your two role passwords filled in.
+2. Set the four variables in `.env`:
+
+| Variable                     | Where it comes from                                            |
+| ---------------------------- | -------------------------------------------------------------- |
+| `SUPABASE_POOLER_HOST`       | The shared pooler's host, from the Dashboard's Connect dialog. |
+| `SUPABASE_PROJECT_REF`       | The `<ref>` in `<ref>.supabase.co`.                            |
+| `SUPABASE_APP_PASSWORD`      | The password you gave the app role.                            |
+| `SUPABASE_MIGRATOR_PASSWORD` | The password you gave the migrator role.                       |
+
+Optional params: `database` (default `postgres`), `schema` (default `webiny`), `appRole` and `migratorRole`, and `poolSize` (default 8, at most 64). AWS projects use the same component with the same params.
 
 ## File Storage
 
@@ -84,7 +125,9 @@ Uploaded files go to one of two places.
 **`<Infra.FileStorage.S3 bucket="..." />`** writes files to an S3-compatible bucket. AWS S3, Cloudflare R2, Backblaze B2, Google Cloud Storage, Garage and SeaweedFS all work. Use it when the API runs on several machines. Replace the `Disk` line with:
 
 ```tsx webiny.config.tsx
-<Infra.FileStorage.S3 bucket={process.env.WEBINY_S3_BUCKET || "set-at-runtime"} />
+<Infra.FileStorage.S3
+  bucket={process.env.WEBINY_S3_BUCKET || "set-at-runtime"}
+/>
 ```
 
 The bucket name is not built into the API. The API reads `WEBINY_S3_BUCKET` and the other `WEBINY_S3_*` variables when it starts. With no access keys set, the API uses the AWS SDK's default credentials, such as an instance role or a task role. Uploads still go through the API, so the bucket needs no CORS rules.
