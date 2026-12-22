@@ -554,6 +554,48 @@ New standalone projects now include Docker configuration out of the box. Previou
 
 The Admin image no longer requires the API URL at build time. nginx proxies `/api/*` requests to the API container, so one Admin image works across all environments. For an API on a separate domain, pass `--build-arg WEBINY_ADMIN_API_URL=...` during the build.
 
+### Admin Now Loads Environment Values at Runtime ([#6423](https://github.com/webiny/webiny-js/pull/6423))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The admin previously baked per-environment values (API URL, Cognito IDs, deployment ID) into the bundle at build time, requiring a separate build for each stage. The admin now loads these values from `/config.json` when the page opens, so a single build can run on any stage by replacing that one file.
+
+- `webiny build` writes `config.json` next to the bundle from `REACT_APP_*` and `WEBINY_ADMIN_*` variables.
+- `webiny watch` serves it from the current environment.
+- If the file fails to load, the admin shows an error screen with a retry button.
+- Project code can read values through the new `RuntimeConfig` abstraction:
+
+```typescript
+import { RuntimeConfig } from "webiny/admin/runtime-config";
+// In a DI class: dependencies: [RuntimeConfig], then runtimeConfig.get("REACT_APP_STAGE")
+```
+
+### PGlite in Local Development for Postgres Projects ([#6455](https://github.com/webiny/webiny-js/pull/6455))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+Standalone Postgres projects now run PGlite automatically during local development, eliminating the need to install Postgres locally. The same project deploys to a real Postgres server when built.
+
+- `create-webiny-project` now offers SQLite, PostgreSQL and Supabase (the separate PGlite option is removed).
+- New `<Infra.IsLocalDev>` and `<Infra.IsNotLocalDev>` components let configs render different databases per context.
+- `<Infra.Postgres />` and `<Infra.Pglite />` now automatically include the Headless CMS and ACO modules, so templates no longer need to import them separately.
+
+### Extension Params with `.default()` Are Now Optional in JSX ([#6458](https://github.com/webiny/webiny-js/pull/6458), [#6461](https://github.com/webiny/webiny-js/pull/6461))
+> ⏳ REVIEW-PENDING `@Pavel910`: confirm this entry, then delete this line.
+
+A `defineExtension` param declared with `.default()` was incorrectly required in JSX, causing TypeScript errors like `Property 'mfa' is missing` on `<Cognito />`. Defaulted params are now optional, and defaults are properly applied at runtime.
+
+- JSX props use the schema's input type, so defaulted params can be omitted.
+- `render`, `build`, `validate` and `.params` all receive parsed params with defaults and transforms applied.
+
+### Console Output Now Captured in API Debugger ([#6457](https://github.com/webiny/webiny-js/pull/6457))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+`console.debug/error/info/log/warn` calls from resolvers now appear in the GraphQL response under `extensions.debug.entries` and in the admin debugger panel. The output still prints to the terminal or CloudWatch as before. Requires the `dev-tools.debug` permission.
+
+### Shared Project Namespace Base ([#6454](https://github.com/webiny/webiny-js/pull/6454))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The `Project` namespace members (`Id`, `Telemetry`, `FeatureFlags`, `BugReporter`) are now defined once in `@webiny/project` and spread into the AWS and standalone copies, reducing duplication and ensuring consistency across platforms.
+
 ## Headless CMS
 
 ### Modernised Storage Operations Architecture ([#5490](https://github.com/webiny/webiny-js/pull/5490))
@@ -1176,6 +1218,17 @@ Temporary user uploads are now automatically deleted after 24 hours. A new `file
 
 This change also fixes an issue where the existing trash bin cleanup rule wasn't triggering because its EventBridge event was missing the required `detail` field.
 
+### Entry Activity Log ([#6417](https://github.com/webiny/webiny-js/pull/6417))
+> ⏳ REVIEW-PENDING `@Pavel910`: confirm this entry, then delete this line.
+
+A new activity timeline shows all entry and review events in a panel alongside Comments in the entry editor. Each record stores field paths and labels without values, preserving privacy while providing context.
+
+- Records every CMS entry event (create, update, publish, delete, etc.) and all 12 workflow review events.
+- AI-generated or rule-based summary sentences optionally describe each change.
+- Fields hidden by access rules are automatically excluded from the timeline.
+- Requires the `activityLog.timeline` permission; without `activityLog.actor`, actor names are blanked.
+- Only active when the license and feature flags allow it.
+
 ## Infrastructure
 
 ### Replaced Vulnerable `decompress` Library ([#5521](https://github.com/webiny/webiny-js/pull/5521))
@@ -1547,6 +1600,41 @@ The extension validates your configuration before deploying and shows a clear er
 The standalone API server's keep-alive timeout was set to Node's default of 5 seconds, which is shorter than AWS Application Load Balancer's 60-second idle timeout. This caused sporadic 502 errors when the load balancer sent requests on connections the server was closing.
 
 The keep-alive timeout is now set to 65 seconds by default, above the ALB's idle timeout. If your proxy uses a longer idle timeout, you can configure it via `keepAliveTimeoutMs` in `createServerHandler`.
+
+### PlanetScale Postgres Support ([#6431](https://github.com/webiny/webiny-js/pull/6431), [#6472](https://github.com/webiny/webiny-js/pull/6472))
+> ⏳ REVIEW-PENDING `@Pavel910`: confirm this entry, then delete this line.
+
+Webiny's API can now run on PlanetScale Postgres through their PgBouncer. A new `@webiny/planetscale` package adds `<Infra.PlanetScale />` for the default storage and `<Infra.TenantStorage.PlanetScale>` for tenant storages, working on both AWS and standalone projects.
+
+- Connects through PgBouncer on port 6432; schema setup uses port 5432.
+- On AWS: no Aurora cluster, RDS Proxy or VPC needed.
+- Each connection type now handles its own pooler errors—Supabase's `EMAXCONN` handling is specific to Supabase connections, and PlanetScale's PgBouncer errors are handled separately.
+
+<Alert type="info">
+
+PlanetScale requires Postgres 18 (currently in beta) for proper `search_path` handling behind PgBouncer. See the package's `DEVELOPMENT.md` for setup details including the required `max_db_connections` setting.
+
+</Alert>
+
+### Supabase Support ([#6431](https://github.com/webiny/webiny-js/pull/6431))
+> ⏳ REVIEW-PENDING `@Pavel910`: confirm this entry, then delete this line.
+
+Webiny's API can now run on Supabase Postgres instead of Aurora. The new `@webiny/supabase` package provides `<Infra.Supabase />` and `<Infra.TenantStorage.Supabase>` for AWS and standalone projects.
+
+- Connects through Supabase's transaction pooler (port 6543) as an app role.
+- Schema setup uses the session pooler (port 5432) as a migrator role.
+- TLS is verified against Supabase's root CA, which ships in the package.
+- On AWS: no Aurora cluster, RDS Proxy or VPC.
+
+### Daily Background Tasks Consolidated ([#6465](https://github.com/webiny/webiny-js/pull/6465))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The separate EventBridge rules for emptying trash bins and deleting temporary uploads are replaced by a single `WebinyDailyTasks` rule at 03:00 UTC. Tasks can now declare `schedule: "daily"` in their definition to run automatically. The previously unstarted `fileManagerCleanupStaleMultipartUploads` task on standalone now runs correctly.
+
+### Dead Code Removed ([#6446](https://github.com/webiny/webiny-js/pull/6446), [#6449](https://github.com/webiny/webiny-js/pull/6449), [#6451](https://github.com/webiny/webiny-js/pull/6451))
+> ⏳ REVIEW-PENDING `@Pavel910` `@adrians5j`: confirm this entry, then delete this line.
+
+Unused `UpdateSettings` feature from Website Builder and several single-env-var extensions (`<Admin.ApiUrl>`, `<Admin.WebsocketsUrl>`, `<Infra.ApiUrl>`, `<Infra.AdminUrl>`) are removed. File delivery metadata readers and writers now go through a single `FileDeliveryMetadata` class.
 
 ## Breaking Changes
 
@@ -2276,6 +2364,16 @@ export const MyHandler = PagePublishErrorEventHandler.create(({ event }) => {
 });
 ```
 
+### Cognito Session Recovery ([#6415](https://github.com/webiny/webiny-js/pull/6415))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+Signing in would fail with "There is already a signed in user" when a previous session's token refresh failed for transient reasons (network error, service outage). Cognito now signs out the stale session before showing the sign-in form.
+
+### User Menu Header No Longer Appears Clickable ([#6370](https://github.com/webiny/webiny-js/pull/6370))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The name and email at the top of the user menu no longer highlights on hover, making it clear this is informational rather than interactive.
+
 ## File Manager
 
 ### Scoped Uploads Now Tagged Correctly ([#6031](https://github.com/webiny/webiny-js/pull/6031))
@@ -2309,6 +2407,16 @@ The access control UI in file details now only appears when the private files fe
 > ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
 
 The default file delivery URL now follows the API's public URL. Previously, a URL was written once at install and never updated when the API moved. A custom prefix survives unrelated settings changes and can be cleared to return to the default.
+
+### Avatar Upload from Computer ([#6426](https://github.com/webiny/webiny-js/pull/6426), [#6456](https://github.com/webiny/webiny-js/pull/6456))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The avatar field on the Account page and in the user form now supports **Upload from computer** alongside **Select from library**. Uploaded avatars are stored in a user-specific folder and never appear in File Manager.
+
+- Accepts PNG, JPEG, GIF and WebP up to 2 MB (SVG is refused for security).
+- Avatars remain temporary until the user is saved, then become permanent.
+- Replacing or deleting an avatar cleans up the previous file.
+- The user menu now updates immediately after saving.
 
 ## Webiny SDK
 
@@ -2600,3 +2708,32 @@ Remote components are no longer part of Webiny. They were only in 6.6.0 alpha an
 > ⏳ REVIEW-PENDING `@brunozoric`: confirm this entry, then delete this line.
 
 This release introduces content workflows for Headless CMS entries and Website Builder pages. Define approval workflows with multiple steps, assign reviewers, and track content through its review lifecycle. See the Workflows documentation for setup and usage details.
+
+### Consolidated Packages and Security Improvements ([#6419](https://github.com/webiny/webiny-js/pull/6419), [#6420](https://github.com/webiny/webiny-js/pull/6420), [#6421](https://github.com/webiny/webiny-js/pull/6421))
+> ⏳ REVIEW-PENDING `@brunozoric`: confirm this entry, then delete this line.
+
+The six workflows packages are consolidated into `@webiny/workflows`, `@webiny/workflows-cms` and `@webiny/workflows-wb`. Force publish is now a `workflows` permission (scoped to apps and targets) instead of a per-user settings list, allowing API keys to be granted this capability. Creating content as published on a workflow-bound model also requires this permission.
+
+Additional improvements include shared API/Admin contracts, security fixes, cheaper reviewer read checks, and notifications sent from background tasks.
+
+### Export `AutomationDefinition` for Custom Automations ([#6444](https://github.com/webiny/webiny-js/pull/6444))
+> ⏳ REVIEW-PENDING `@brunozoric`: confirm this entry, then delete this line.
+
+`AutomationDefinition` is now exported from `webiny/api/workflows`, enabling project extensions to define custom workflow automations.
+
+## AI Assistant
+
+### Upload Files Directly from Computer ([#6413](https://github.com/webiny/webiny-js/pull/6413))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+The AI assistant in the page and entry editors can now read files uploaded directly from your computer, in addition to files from File Manager.
+
+- Click **Upload files**, drop files on the question box, or paste them.
+- Files are stored temporarily in the user's folder and auto-deleted after a day.
+- Accepts text files, JSON, and DOCX up to 10 MB.
+- Context options (Project, Reader/Writer personas, File Manager files) now appear in a "+" menu instead of always being visible.
+
+### Follow-up Suggestions Before the Answer ([#6459](https://github.com/webiny/webiny-js/pull/6459), [#6471](https://github.com/webiny/webiny-js/pull/6471))
+> ⏳ REVIEW-PENDING `@adrians5j`: confirm this entry, then delete this line.
+
+Asking questions like "What content models do we have?" would sometimes show "No answer returned." because the model's answer was hidden in a reasoning block when a tool call followed it. The assistant now requests follow-up suggestions before writing its answer, ensuring the answer is always visible. Additionally, on the final allowed step, the assistant now writes an answer with what it has found rather than stopping without one.
