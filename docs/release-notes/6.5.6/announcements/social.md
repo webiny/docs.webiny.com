@@ -13,4 +13,4 @@ Upgrade guide: https://www.webiny.com/docs/release-notes/6.5.6/upgrade-guide
 
 —
 
-That's our last release of 2026. Thanks for building with us this year. Merry Christmas and happy holidays from the Webiny team, see you in the new year 🎁
+More features are in the pipeline for the next release. Stay tuned ❄️

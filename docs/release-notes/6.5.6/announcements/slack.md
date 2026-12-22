@@ -18,4 +18,4 @@ How To Upgrade: https://www.webiny.com/docs/release-notes/6.5.6/upgrade-guide
 
 —
 
-That's the last release of the year from us. Thank you for building with Webiny in 2026! Merry Christmas and happy holidays from the whole Webiny team, and see you in the new year! :santa: :gift: :snowflake:
+Happy building, and see you in the next one! :snowflake:
