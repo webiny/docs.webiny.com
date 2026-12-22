@@ -13,4 +13,4 @@ Upgrade guide: https://www.webiny.com/docs/release-notes/6.5.6/upgrade-guide
 
 —
 
-More features are in the pipeline for the next release. Stay tuned ❄️
+Our elves are already busy wrapping up more features for the next release. Stay tuned 🎁❄️
