@@ -58,12 +58,28 @@ console.log(process.env.WEBINY_ADMIN_ANALYTICS_ID); // undefined
 ```
 
 ```tsx extensions/MyAdminExtension.tsx
-// Admin extension - only WEBINY_ADMIN_ variables available
-const analyticsId = process.env.WEBINY_ADMIN_ANALYTICS_ID;
+import React from "react";
+import { useRuntimeConfig } from "webiny/admin/runtime-config";
 
-// This would be undefined in Admin:
-console.log(process.env.WEBINY_API_SMTP_HOST); // undefined
+// Admin extension - only WEBINY_ADMIN_ variables available
+export const AnalyticsId = () => {
+  const runtimeConfig = useRuntimeConfig();
+  const analyticsId = runtimeConfig.get("WEBINY_ADMIN_ANALYTICS_ID");
+
+  // This would be undefined in Admin:
+  runtimeConfig.get("WEBINY_API_SMTP_HOST"); // undefined
+
+  return <span>{analyticsId}</span>;
+};
 ```
+
+The Admin app reads its variables from `config.json` when the page loads. `process.env.WEBINY_ADMIN_*` still works in Admin code, but it keeps the value of the build. [Runtime Configuration](/{version}/admin/runtime-config) explains the difference.
+
+<Alert type="warning" title="Admin variables are public">
+
+Every `WEBINY_ADMIN_*` value is written to `config.json`, which anyone who can open the Admin app can download. Keep secrets in `WEBINY_API_*` variables.
+
+</Alert>
 
 ## TypeScript Support
 

@@ -11,9 +11,9 @@ export const Navigation = ({ children }: { children: React.ReactNode }) => {
                 link={"get-started/quickstart"}
             >
                 <Page link={"get-started/quickstart"} />
+                <Page link={"get-started/hosting-types"} />
                 <Page link={"get-started/quickstart/standalone"} />
                 <Page link={"get-started/quickstart/aws"} />
-                <Page link={"get-started/deployment-targets"} />
                 <Page link={"get-started/connect-ai-environment"} />
                 <Page link={"get-started/first-customization"} />
                 <Page link={"get-started/local-development"} />
@@ -51,6 +51,7 @@ export const Navigation = ({ children }: { children: React.ReactNode }) => {
                 <Page link={"admin/whitelabeling"} />
                 <Page link={"admin/connect-custom-domain"} />
                 <Page link={"admin/build-params"} />
+                <Page link={"admin/runtime-config"} />
                 <Page link={"admin/file-url-formatter"} />
             </Group>
             <Group
@@ -223,6 +224,18 @@ export const Navigation = ({ children }: { children: React.ReactNode }) => {
                     />
                     <Page link={"infrastructure/extensions/encryption"} title={"Encryption"} />
                 </Group>
+            </Group>
+            <Group
+                title={"Standalone"}
+                icon={"/docs/menu-icons/architecture.svg"}
+                link={"standalone/configuration"}
+            >
+                <Page link={"standalone/configuration"} title={"Configuration"} />
+                <Page link={"standalone/environment-variables"} title={"Environment Variables"} />
+                <Page link={"standalone/deploy-with-docker"} title={"Deploy with Docker"} />
+                <Page link={"standalone/multiple-machines"} title={"Run on Several Machines"} />
+                <Page link={"standalone/ci-cd"} title={"CI/CD"} />
+                <Page link={"standalone/operations"} title={"Operations"} />
             </Group>
             <Group
                 title={"Reference"}

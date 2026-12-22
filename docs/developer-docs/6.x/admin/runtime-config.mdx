@@ -1,0 +1,108 @@
+---
+id: r7c2nf4q
+title: Runtime Configuration
+description: How the Admin app reads its environment values from config.json when the page loads, and how to use them in your own Admin code.
+---
+
+import { Alert } from "@/components/Alert";
+
+<Alert type="success" title="WHAT YOU'LL LEARN">
+
+- what `config.json` is and where it comes from
+- how to read its values with `useRuntimeConfig` and `RuntimeConfig`
+- how to point one Admin build at another environment without a rebuild
+- why `process.env` reads keep the values of the build
+
+</Alert>
+
+## Overview
+
+The Admin app needs values that change per environment: the API URL, the Cognito ids, the deployment id, and any `WEBINY_ADMIN_*` values your project adds. The Admin app reads them from `/config.json` when the page loads. They are not built into the bundle.
+
+`webiny build` writes `config.json` next to `index.html`. It contains every `REACT_APP_*` and `WEBINY_ADMIN_*` environment variable of the build:
+
+```json build/config.json
+{
+  "REACT_APP_API_URL": "https://api.example.com",
+  "WEBINY_ADMIN_ANALYTICS_ID": "UA-123456789"
+}
+```
+
+`webiny watch` serves the file from the environment it started with. Restart `watch` after you change `.env`.
+
+<Alert type="warning" title="config.json is public">
+
+Anyone who can open the Admin app can download `config.json`. Never put a secret in a `REACT_APP_*` or `WEBINY_ADMIN_*` variable. This was already true before `config.json`, because the values were built into the bundle.
+
+</Alert>
+
+## Reading Values in a Component
+
+Use the `useRuntimeConfig` hook anywhere in the Admin React tree:
+
+```tsx extensions/AnalyticsBadge.tsx
+import React from "react";
+import { useRuntimeConfig } from "webiny/admin/runtime-config";
+
+export const AnalyticsBadge = () => {
+  const runtimeConfig = useRuntimeConfig();
+  const analyticsId = runtimeConfig.get("WEBINY_ADMIN_ANALYTICS_ID");
+
+  if (!analyticsId) {
+    return null;
+  }
+
+  return <span>Analytics: {analyticsId}</span>;
+};
+```
+
+`get(key)` returns the value as a string, or `undefined` when the variable is not set or is empty. `getAll()` returns every value in the file.
+
+## Reading Values in Non-React Code
+
+In class-based Admin code, such as services and use cases, inject `RuntimeConfig`:
+
+```typescript extensions/AnalyticsService.ts
+import { RuntimeConfig } from "webiny/admin/runtime-config";
+
+class AnalyticsServiceImpl implements AnalyticsService.Interface {
+  public constructor(private runtimeConfig: RuntimeConfig.Interface) {}
+
+  public track(event: string): void {
+    const analyticsId = this.runtimeConfig.get("WEBINY_ADMIN_ANALYTICS_ID");
+    // ...
+  }
+}
+
+export default AnalyticsService.createImplementation({
+  implementation: AnalyticsServiceImpl,
+  dependencies: [RuntimeConfig],
+});
+```
+
+## One Build, Several Environments
+
+The bundle does not contain the environment values, so the same build can run against another environment. Replace `config.json` with that environment's values, and the next page load uses them. Nothing needs to be rebuilt.
+
+On Webiny Standalone, the `admin` Docker image serves the build from `/usr/share/nginx/html`. Mount another file over `/usr/share/nginx/html/config.json` to point the image at another environment.
+
+The servers send `config.json` with an ETag. The browser keeps its copy and asks the server whether the file changed. When it did not, the server answers with an empty `304`.
+
+If `config.json` cannot be loaded, the Admin app does not start. It shows an error screen with a retry button.
+
+<Alert type="info" title="On AWS">
+
+`yarn webiny deploy admin` writes `config.json` from the stack outputs of the environment you deploy. Each AWS environment still gets its own Admin build. Running one AWS build in several environments needs a deploy step that writes each environment's `config.json`, and Webiny does not have that step yet.
+
+</Alert>
+
+## process.env in Project Code
+
+Project code that reads `process.env.REACT_APP_*` or `process.env.WEBINY_ADMIN_*` still works. Those reads keep the values of the build, because the bundler replaces them with the values when it builds the Admin app. Replacing `config.json` does not change them, and a new value needs a rebuild.
+
+Use `RuntimeConfig` or `useRuntimeConfig` for values that change per environment. Webiny's own Admin code reads every value this way.
+
+## Limits
+
+- The Admin app fetches `/config.json` from the root of its domain. An Admin app served under a sub-path, such as `/admin`, does not find the file there.
+- `WEBINY_ADMIN_PORT` sets the port of the local dev server. It is not written to `config.json`.
