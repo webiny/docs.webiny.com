@@ -1,15 +1,21 @@
 Hello @channel! :wave:
 
-Webiny 6.5.6 is out! :rocket:
+Webiny 6.5.6 is out, just in time for the holidays! :christmas_tree: :rocket:
 
-This one's all about making content workflows smoother and more reliable. We've tightened up the review process so entries with missing required fields can no longer slip through — no more stuck content that can't be published or edited. And if you do have entries that got stuck before this fix, there's now a handy "New Revision" button to help you get them unstuck.
+The main fix is for content reviews. Before, an entry with invalid data (for example, an empty required field) could be sent for review. Once approved, it got stuck: it couldn't be edited, published, or copied into a new revision. Requesting a review now validates the entry first. If you already have a stuck entry, "New Revision" now works on it, and the button sits in the top bar so it's easy to find.
 
-We've also shaved some time off the experience when working with workflows — opening entries and pages should feel noticeably snappier now. Check out the changelog to learn more.
+Opening an entry or a page with workflows enabled is also faster. The review bar shows up about 0.7 seconds sooner.
+
+Lambda functions now run on Node.js 26 (up from 24). This applies the next time you deploy. If you have custom Lambda code, make sure it runs on Node 26.
+
+Check out the changelog to learn more.
+
 —
 
 As usual, the release notes can be found on the following links:point_down::skin-tone-2::
 Changelog: https://www.webiny.com/docs/release-notes/6.5.6/changelog
 How To Upgrade: https://www.webiny.com/docs/release-notes/6.5.6/upgrade-guide
+
 —
 
-Happy building, and see you in the next one! :tada:
+That's the last release of the year from us. Thank you for building with Webiny in 2026! Merry Christmas and happy holidays from the whole Webiny team, and see you in the new year! :santa: :gift: :snowflake:
