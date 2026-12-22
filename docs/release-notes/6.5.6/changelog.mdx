@@ -1,0 +1,36 @@
+---
+id: 393v0brx
+title: Webiny 6.5.6 Changelog
+description: See what's new in Webiny version 6.5.6
+---
+
+import { GithubRelease } from "@/components/GithubRelease";
+import { Alert } from "@/components/Alert";
+
+<GithubRelease version={"6.5.6"} />
+
+## Headless CMS
+
+### Entry Validation Now Required Before Requesting a Review ([#6469](https://github.com/webiny/webiny-js/pull/6469))
+
+Previously, an entry could be sent for review while containing invalid data - for example, a required field left empty. Once approved, such entries became stuck: they couldn't be changed, published, or even have a new revision created.
+
+Requesting a review now validates the saved revision first. In the Admin, clicking "Request Review" validates the form and shows field errors if anything is invalid. On the API side, an invalid entry is refused with a `Workflows/State/TargetValidation` error code and field-level details in `data.errors`.
+
+If an entry is already stuck under review, a primary "New Revision" button now appears in the top bar, allowing you to create an editable draft where you can fix the invalid fields.
+
+<Alert type="info">
+
+Creating a new revision via `create<Model>From` no longer validates by default. Validation only runs when you pass `skipValidation: false`. This change allows entries with invalid data to get a new draft for corrections.
+
+</Alert>
+
+### Faster Review Bar Loading ([#6476](https://github.com/webiny/webiny-js/pull/6476))
+
+Opening an entry or a page with workflows enabled was slower than necessary, because the Admin requested the workflows first and fetched the review state in a separate round trip. Both are now requested together, which removes about 0.7 seconds when opening an entry or a page.
+
+## Infrastructure
+
+### Lambda Functions Now Run on Node.js 26 ([#6478](https://github.com/webiny/webiny-js/pull/6478))
+
+The AWS Lambda runtime used by Webiny is now Node.js 26 (`nodejs26.x`), up from Node.js 24 (`nodejs24.x`). The change takes effect the next time you deploy your project. If you have custom Lambda code, make sure it runs on Node.js 26.
