@@ -18,4 +18,4 @@ How To Upgrade: https://www.webiny.com/docs/release-notes/6.5.6/upgrade-guide
 
 —
 
-Happy building, and see you in the next one! :snowflake:
+Happy building! Our elves are already busy wrapping up more goodies for the next one. :gift: :snowflake:
