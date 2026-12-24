@@ -1,0 +1,49 @@
+---
+id: non-production-environment
+title: This Project Uses a Non-Production Environment
+---
+
+The Admin app shows **Non-production** at the bottom of the navigation when a deployed project doesn't use the API key of its `production` environment in Webiny Control Panel (WCP).
+
+The message is informational. It doesn't turn off any features.
+
+## Why It's Shown
+
+A WCP project has multiple environments, and each one has its own API key. Your live project should use the key of the `production` environment. The message appears when:
+
+- the project was deployed with the API key of another environment, for example `dev` or `staging`
+- the project was deployed without an API key, from a computer where someone was logged in with `yarn webiny login`. In that case, Webiny uses that person's own environment.
+
+Hover over the message to see the name of the environment in use.
+
+## When You Can Ignore It
+
+If this is a development, staging or test deployment, the message is expected and there is nothing to fix.
+
+## How to Fix
+
+**1. Copy the production API key**
+
+In [WCP](https://app.webiny.com), open your project and go to the **CI/CD Environments** tab. Click **Copy API key** next to the `production` environment.
+
+**2. Set the `WEBINY_PROJECT_API_KEY` environment variable**
+
+Set it where you deploy your live project from, for example in your CI/CD secrets or in the `.env` file at the root of your project:
+
+```bash
+WEBINY_PROJECT_API_KEY=your-production-api-key
+```
+
+Don't commit the key to version control, and keep using separate keys for your other environments.
+
+**3. Deploy the project again**
+
+```bash
+yarn webiny deploy --env prod
+```
+
+If you run Webiny as a standalone server, set the variable for the server process and restart it instead.
+
+Then reload the Admin app. The message disappears once the app has loaded the new project data.
+
+If you still encounter issues, feel free to reach out in our [community Slack](https://www.webiny.com/slack).
